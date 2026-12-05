@@ -1,0 +1,21 @@
+[package]
+name = "core_rust"
+version = "1.0.0"
+edition = "2021"
+description = "Moteur coeur (detection materielle, instances, mount, runtime) pour l'environnement Android secondaire"
+
+[lib]
+name = "core_rust"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"

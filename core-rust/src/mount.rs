@@ -1,0 +1,253 @@
+//! Préparation des répertoires invités et construction des points de montage
+//! partagés. Tous les montages restent confinés dans la racine privée de
+//! l'instance : `/system` et `/data` de l'hôte ne sont jamais altérés.
+
+use std::path::{Path, PathBuf};
+
+use crate::config;
+use crate::error::{CoreError, Result};
+use crate::instance::{InstanceConfig, SharedFolder};
+
+/// Préfixe du point de vue invité sous lequel vivent les partages.
+pub const GUEST_INSTANCE_PREFIX: &str = "/instance";
+
+/// Crée l'arborescence privée de l'instance (rootfs, shared, logs).
+pub fn prepare_instance_dirs(base_dir: &Path, id: &str) -> Result<PathBuf> {
+    let root = base_dir.join(config::RUN_DIR_NAME).join(id);
+    std::fs::create_dir_all(root.join(config::ROOTFS_DIR_NAME))?;
+    std::fs::create_dir_all(root.join(config::SHARED_DIR_NAME))?;
+    std::fs::create_dir_all(root.join(config::LOGS_DIR_NAME))?;
+    Ok(root)
+}
+
+/// Recherche un binaire `proot` aux emplacements connus.
+pub fn find_proot() -> Option<PathBuf> {
+    config::PROOT_CANDIDATES
+        .iter()
+        .map(PathBuf::from)
+        .find(|p| p.exists())
+}
+
+/// Rejette les chemins susceptibles de casser l'échappement shell/args.
+fn assert_safe_path(path: &str, label: &str) -> Result<()> {
+    if path.is_empty() {
+        return Err(CoreError::Invalid(format!("{} vide", label)));
+    }
+    let forbidden = ['\'', '"', ' ', '\n', ';', '$', '`'];
+    if path.chars().any(|c| forbidden.contains(&c)) {
+        return Err(CoreError::Invalid(format!(
+            "{} contient des caractères interdits: {}",
+            label, path
+        )));
+    }
+    Ok(())
+}
+
+/// Valide les dossiers partagés : chemin hôte existant et sûr, chemin invité
+/// strictement confiné sous `/instance` (jamais `/system` ni `/data` hôtes).
+pub fn validate_shared_folders(folders: &[SharedFolder]) -> Result<()> {
+    for folder in folders {
+        assert_safe_path(&folder.host_path, "chemin hôte")?;
+        assert_safe_path(&folder.guest_path, "chemin invité")?;
+        if !Path::new(&folder.host_path).exists() {
+            return Err(CoreError::NotFound(format!(
+                "chemin hôte inexistant: {}",
+                folder.host_path
+            )));
+        }
+        let under_prefix = folder.guest_path == GUEST_INSTANCE_PREFIX
+            || folder
+                .guest_path
+                .starts_with(&format!("{}/", GUEST_INSTANCE_PREFIX));
+        if !under_prefix {
+            return Err(CoreError::Invalid(format!(
+                "le chemin invité doit rester sous {}: {}",
+                GUEST_INSTANCE_PREFIX, folder.guest_path
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Traduit un chemin invité `/instance/...` en chemin hôte sous la racine
+/// privée de l'instance. Garantit le confinement.
+fn guest_to_host_path(guest_path: &str, base: &Path) -> Result<PathBuf> {
+    let relative = guest_path
+        .strip_prefix(GUEST_INSTANCE_PREFIX)
+        .ok_or_else(|| {
+            CoreError::Invalid(format!(
+                "chemin invité hors de {}: {}",
+                GUEST_INSTANCE_PREFIX, guest_path
+            ))
+        })?;
+    let relative = relative.trim_start_matches('/');
+    if relative.is_empty() {
+        Ok(base.to_path_buf())
+    } else {
+        Ok(base.join(relative))
+    }
+}
+
+/// Arguments `proot` pour le mode sans root : rootfs + /proc, /dev, /sys +
+/// l'espace `/instance` + les dossiers partagés (binds spécifiques en dernier,
+/// ils prennent la priorité dans proot).
+pub fn build_proot_args(instance_root: &Path, cfg: &InstanceConfig) -> Result<Vec<String>> {
+    validate_shared_folders(&cfg.shared_folders)?;
+    let rootfs = instance_root.join(config::ROOTFS_DIR_NAME);
+    let mut args = vec![
+        "-r".to_string(),
+        rootfs.display().to_string(),
+        "-0".to_string(),
+        "-b".to_string(),
+        "/proc".to_string(),
+        "-b".to_string(),
+        "/dev".to_string(),
+        "-b".to_string(),
+        "/sys".to_string(),
+        "-b".to_string(),
+        format!(
+            "{}:{}",
+            instance_root.display(),
+            GUEST_INSTANCE_PREFIX
+        ),
+    ];
+    for folder in &cfg.shared_folders {
+        args.push("-b".to_string());
+        args.push(format!("{}:{}", folder.host_path, folder.guest_path));
+    }
+    Ok(args)
+}
+
+/// Script shell exécuté via `su` en mode root. Les montages `--bind` sont
+/// réalisés dans un namespace de montage dédié (`unshare -m`) afin de ne
+/// jamais polluer le namespace de l'hôte ; un échec d'`unshare` est fatal.
+pub fn build_root_script(instance_root: &Path, cfg: &InstanceConfig) -> Result<String> {
+    validate_shared_folders(&cfg.shared_folders)?;
+    let rootfs = instance_root.join(config::ROOTFS_DIR_NAME);
+    let rootfs_str = rootfs.display().to_string();
+    if rootfs_str.contains('\'') {
+        return Err(CoreError::Invalid(
+            "le chemin de l'instance contient un guillemet simple".to_string(),
+        ));
+    }
+
+    let mut inner = String::from("set -e; ");
+    for folder in cfg.shared_folders.iter() {
+        let target = guest_to_host_path(&folder.guest_path, &rootfs)?
+            .display()
+            .to_string();
+        inner.push_str(&format!(
+            "mkdir -p '{t}' && mount --bind '{h}' '{t}'",
+            t = target,
+            h = folder.host_path
+        ));
+        if folder.read_only {
+            inner.push_str(&format!(
+                " && mount -o remount,ro,bind '{t}'",
+                t = target
+            ));
+        }
+        inner.push_str("; ");
+    }
+    inner.push_str(&format!("exec chroot '{}' /system/bin/sh", rootfs_str));
+
+    Ok(format!(
+        "#!/system/bin/sh\nset -e\nROOTFS='{rootfs}'\nexport ROOTFS\nexec unshare -m sh -c '{inner}'\n",
+        rootfs = rootfs_str,
+        inner = inner
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(host: &str, guest: &str, read_only: bool) -> SharedFolder {
+        SharedFolder {
+            host_path: host.to_string(),
+            guest_path: guest.to_string(),
+            read_only,
+        }
+    }
+
+    #[test]
+    fn rejects_guest_path_outside_instance() {
+        let dir = std::env::temp_dir();
+        let err =
+            validate_shared_folders(&[folder(dir.to_str().unwrap(), "/data", false)]).unwrap_err();
+        assert!(matches!(err, CoreError::Invalid(_)));
+    }
+
+    #[test]
+    fn rejects_missing_host_path() {
+        let err =
+            validate_shared_folders(&[folder("/no/such/path/zx", "/instance/shared/x", false)])
+                .unwrap_err();
+        assert!(matches!(err, CoreError::NotFound(_)));
+    }
+
+    #[test]
+    fn accepts_valid_folder() {
+        let dir = std::env::temp_dir();
+        validate_shared_folders(&[folder(
+            dir.to_str().unwrap(),
+            "/instance/shared/data",
+            true,
+        )])
+        .unwrap();
+    }
+
+    #[test]
+    fn guest_mapping_stays_under_base() {
+        let base = Path::new("/data/user/0/app/files/run/inst-1");
+        let mapped = guest_to_host_path("/instance/shared/music", base).unwrap();
+        assert!(mapped.starts_with(base));
+        assert_eq!(
+            mapped,
+            base.join("shared/music")
+        );
+    }
+
+    #[test]
+    fn root_script_uses_private_namespace() {
+        let cfg = InstanceConfig {
+            id: "inst-1".into(),
+            name: "test".into(),
+            image_path: "/sdcard/rom.img".into(),
+            root_mode: crate::instance::RootMode::Root,
+            hw_profile: crate::instance::HwProfile::Auto,
+            shared_folders: vec![folder(
+                std::env::temp_dir().to_str().unwrap(),
+                "/instance/shared/dl",
+                true,
+            )],
+        };
+        let script = build_root_script(Path::new("/data/run/inst-1"), &cfg).unwrap();
+        assert!(script.contains("unshare -m"));
+        assert!(script.contains("mount --bind '"));
+        assert!(script.contains("remount,ro,bind"));
+        assert!(script.contains("chroot '/data/run/inst-1/rootfs'"));
+    }
+
+    #[test]
+    fn proot_args_bind_shared_folders() {
+        let cfg = InstanceConfig {
+            id: "inst-1".into(),
+            name: "test".into(),
+            image_path: "/sdcard/rom.img".into(),
+            root_mode: crate::instance::RootMode::NonRoot,
+            hw_profile: crate::instance::HwProfile::Auto,
+            shared_folders: vec![folder(
+                std::env::temp_dir().to_str().unwrap(),
+                "/instance/shared/dl",
+                false,
+            )],
+        };
+        let args = build_proot_args(Path::new("/data/run/inst-1"), &cfg).unwrap();
+        let expected = format!(
+            "{}:/instance/shared/dl",
+            std::env::temp_dir().display()
+        );
+        assert!(args.windows(2).any(|w| w[0] == "-b" && w[1] == expected));
+    }
+}

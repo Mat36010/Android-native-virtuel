@@ -1,0 +1,304 @@
+//! Exécution des instances : démarrage/arrêt propre, profils CPU/GPU avec
+//! repli sûr et flux de logs temps réel (ring buffer par instance).
+
+use std::collections::{HashMap, VecDeque};
+use std::io::{BufRead, BufReader};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::config;
+use crate::error::{CoreError, Result};
+use crate::hw::cpu::SocVendor;
+use crate::hw::HardwareReport;
+use crate::instance::{HwProfile, Instance, RootMode};
+use crate::mount;
+
+struct RunningInstance {
+    child: Child,
+    logs: Arc<Mutex<VecDeque<String>>>,
+}
+
+pub struct RuntimeManager {
+    running: HashMap<String, RunningInstance>,
+}
+
+impl RuntimeManager {
+    pub fn shared() -> &'static Mutex<RuntimeManager> {
+        static RUNTIME: OnceLock<Mutex<RuntimeManager>> = OnceLock::new();
+        RUNTIME.get_or_init(|| Mutex::new(RuntimeManager {
+            running: HashMap::new(),
+        }))
+    }
+
+    pub fn is_running(&self, id: &str) -> bool {
+        self.running.contains_key(id)
+    }
+
+    /// Démarre l'instance : prépare les répertoires isolés, construit la
+    /// commande (proot sans root / script root via su), applique le profil
+    /// CPU/GPU avec repli sûr, puis branche le flux de logs.
+    pub fn start(&mut self, instance: &Instance, data_dir: &Path, hw: &HardwareReport) -> Result<()> {
+        let id = instance.config.id.clone();
+        if self.running.contains_key(&id) {
+            return Err(CoreError::Invalid(format!(
+                "l'instance {} est déjà démarrée",
+                id
+            )));
+        }
+        let instance_root = mount::prepare_instance_dirs(data_dir, &id)?;
+        let rootfs = instance_root.join(config::ROOTFS_DIR_NAME);
+        if !rootfs.is_dir() {
+            return Err(CoreError::NotFound(format!(
+                "rootfs introuvable dans {} (extrayez d'abord l'image/ROM)",
+                rootfs.display()
+            )));
+        }
+
+        let mut warnings = Vec::new();
+        let mut command = build_command(instance, &instance_root)?;
+        apply_gpu_env(&mut command, instance.config.hw_profile, hw, &mut warnings);
+        command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn()?;
+
+        if let Some(cores) = cpu_cores_for_profile(instance.config.hw_profile, hw) {
+            if let Err(e) = set_affinity(child.id(), &cores) {
+                warnings.push(format!(
+                    "affinité CPU impossible, repli sur tous les cœurs: {}",
+                    e
+                ));
+            }
+        }
+
+        let logs: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::new()));
+        if let Some(stdout) = child.stdout.take() {
+            spawn_log_thread(stdout, Arc::clone(&logs));
+        }
+        if let Some(stderr) = child.stderr.take() {
+            spawn_log_thread(stderr, Arc::clone(&logs));
+        }
+        for warning in &warnings {
+            push_log(&logs, format!("[core] {}", warning));
+        }
+        push_log(
+            &logs,
+            format!("[core] instance {} démarrée (pid {})", id, child.id()),
+        );
+
+        self.running.insert(id, RunningInstance { child, logs });
+        Ok(())
+    }
+
+    /// Consomme jusqu'à `max` lignes de log de l'instance (FIFO).
+    pub fn poll_logs(&self, id: &str, max: usize) -> Vec<String> {
+        let Some(running) = self.running.get(id) else {
+            return Vec::new();
+        };
+        let Ok(mut buffer) = running.logs.lock() else {
+            return Vec::new();
+        };
+        let count = max.min(buffer.len());
+        buffer.drain(..count).collect()
+    }
+
+    /// Arrêt propre : SIGTERM, attente 3 s, puis SIGKILL si nécessaire.
+    pub fn stop(&mut self, id: &str) -> Result<()> {
+        let mut running = self.running.remove(id).ok_or_else(|| {
+            CoreError::NotFound(format!("l'instance {} n'est pas démarrée", id))
+        })?;
+        push_log(&running.logs, "[core] arrêt demandé".to_string());
+        unsafe {
+            libc::kill(running.child.id() as libc::pid_t, libc::SIGTERM);
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            match running.child.try_wait() {
+                Ok(Some(status)) => {
+                    push_log(
+                        &running.logs,
+                        format!("[core] processus terminé (code {:?})", status.code()),
+                    );
+                    break;
+                }
+                Ok(None) => {
+                    if Instant::now() >= deadline {
+                        unsafe {
+                            libc::kill(running.child.id() as libc::pid_t, libc::SIGKILL);
+                        }
+                        let _ = running.child.wait();
+                        push_log(&running.logs, "[core] processus tué (SIGKILL)".to_string());
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
+                Err(e) => return Err(CoreError::Io(e)),
+            }
+        }
+        Ok(())
+    }
+
+    /// Purge les entrées dont le processus s'est terminé de lui-même.
+    pub fn reap_dead(&mut self) {
+        let mut dead = Vec::new();
+        for (id, running) in self.running.iter_mut() {
+            if matches!(running.child.try_wait(), Ok(Some(_))) {
+                dead.push(id.clone());
+            }
+        }
+        for id in dead {
+            self.running.remove(&id);
+        }
+    }
+}
+
+fn push_log(logs: &Arc<Mutex<VecDeque<String>>>, line: String) {
+    if let Ok(mut buffer) = logs.lock() {
+        if buffer.len() >= config::LOG_RING_CAPACITY {
+            buffer.pop_front();
+        }
+        buffer.push_back(line);
+    }
+}
+
+fn spawn_log_thread<R: std::io::Read + Send + 'static>(
+    stream: R,
+    logs: Arc<Mutex<VecDeque<String>>>,
+) {
+    thread::spawn(move || {
+        let reader = BufReader::new(stream);
+        for line in reader.lines() {
+            match line {
+                Ok(text) => push_log(&logs, text),
+                Err(_) => break,
+            }
+        }
+    });
+}
+
+fn build_command(instance: &Instance, instance_root: &Path) -> Result<Command> {
+    match instance.config.root_mode {
+        RootMode::NonRoot => {
+            let proot = mount::find_proot().ok_or_else(|| {
+                CoreError::Unsupported(
+                    "aucun binaire proot trouvé; installez-le dans /data/local/tmp/proot \
+                     pour le mode sans root"
+                        .to_string(),
+                )
+            })?;
+            let args = mount::build_proot_args(instance_root, &instance.config)?;
+            let mut command = Command::new(proot);
+            for arg in args {
+                command.arg(arg);
+            }
+            command.arg("/system/bin/sh");
+            Ok(command)
+        }
+        RootMode::Root => {
+            if !root_available() {
+                return Err(CoreError::Unsupported(
+                    "root (su) indisponible sur cet appareil".to_string(),
+                ));
+            }
+            let script = mount::build_root_script(instance_root, &instance.config)?;
+            let script_path = instance_root.join("run.sh");
+            std::fs::write(&script_path, script)?;
+            let mut command = Command::new("su");
+            command
+                .args(["-mm", "-c"])
+                .arg(format!("sh '{}'", script_path.display()));
+            Ok(command)
+        }
+    }
+}
+
+/// Cœurs CPU à utiliser selon le profil demandé. `Auto` et `Generic`
+/// n'imposent rien ; un profil Tensor/Snapdragon sur un autre SoC retombe
+/// sur un repli sûr (tous les cœurs, avertissement logué par l'appelant).
+fn cpu_cores_for_profile(profile: HwProfile, hw: &HardwareReport) -> Option<Vec<u32>> {
+    let target = match profile {
+        HwProfile::Auto | HwProfile::Generic => return None,
+        HwProfile::Tensor => SocVendor::Tensor,
+        HwProfile::Snapdragon => SocVendor::Snapdragon,
+    };
+    if hw.soc.vendor != target {
+        return None;
+    }
+    crate::hw::cpu::performance_cluster_cores(&hw.cpu)
+}
+
+fn apply_gpu_env(
+    command: &mut Command,
+    profile: HwProfile,
+    hw: &HardwareReport,
+    warnings: &mut Vec<String>,
+) {
+    let matches = profile == HwProfile::Auto
+        || (profile == HwProfile::Tensor && hw.soc.vendor == SocVendor::Tensor)
+        || (profile == HwProfile::Snapdragon && hw.soc.vendor == SocVendor::Snapdragon)
+        || profile == HwProfile::Generic;
+    if !matches {
+        warnings.push(format!(
+            "profil matériel {:?} incompatible avec le SoC détecté {:?}; \
+             repli sûr: aucun override GPU",
+            profile, hw.soc.vendor
+        ));
+        return;
+    }
+    match hw.gpu.vendor.as_str() {
+        "adreno" => {
+            if hw.gpu.driver_paths.iter().any(|p| p.contains("turnip")) {
+                command.env("VK_ICD_FILENAMES", "/vendor/lib64/hw/vulkan.turnip.so");
+                command.env("MESA_VK_IGNORE_CONFORMANCE_WARNING", "1");
+            } else {
+                warnings.push(
+                    "Turnip indisponible; repli sur le pilote Adreno vendor".to_string(),
+                );
+            }
+        }
+        "mali" => {
+            warnings.push(
+                "Mali: utilisation du pilote Vulkan vendor dans l'invité".to_string(),
+            );
+        }
+        other => warnings.push(format!(
+            "GPU inconnu ({}); repli sûr: aucun override GPU",
+            other
+        )),
+    }
+}
+
+fn set_affinity(pid: u32, cores: &[u32]) -> Result<()> {
+    let mut set: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+    unsafe {
+        libc::CPU_ZERO(&mut set);
+        for &core in cores {
+            libc::CPU_SET(core as usize, &mut set);
+        }
+    }
+    let rc = unsafe {
+        libc::sched_setaffinity(
+            pid as libc::pid_t,
+            std::mem::size_of::<libc::cpu_set_t>(),
+            &set,
+        )
+    };
+    if rc != 0 {
+        Err(CoreError::Io(std::io::Error::last_os_error()))
+    } else {
+        Ok(())
+    }
+}
+
+/// Détecte la disponibilité d'un accès root (`su`) sur l'appareil.
+pub fn root_available() -> bool {
+    Command::new("su")
+        .arg("-c")
+        .arg("id")
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(false)
+}
