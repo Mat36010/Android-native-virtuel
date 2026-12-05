@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,11 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,10 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
+import com.vibe.container.ui.AppTheme
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -65,37 +60,16 @@ class ContainerApp : android.app.Application() {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("ui", MODE_PRIVATE)
         setContent {
-            val systemDark = isSystemInDarkTheme()
-            var darkTheme by remember {
-                mutableStateOf(prefs.getBoolean("dark_mode", systemDark))
-            }
-            val view = LocalView.current
-            if (!view.isInEditMode) {
-                SideEffect {
-                    WindowCompat.getInsetsController(window, view)
-                        .isAppearanceLightStatusBars = !darkTheme
-                }
-            }
-            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()) {
-                HomeScreen(
-                    darkTheme = darkTheme,
-                    onToggleTheme = {
-                        darkTheme = it
-                        prefs.edit().putBoolean("dark_mode", it).apply()
-                    },
-                )
+            AppTheme {
+                HomeScreen()
             }
         }
     }
 }
 
 @Composable
-fun HomeScreen(
-    darkTheme: Boolean,
-    onToggleTheme: (Boolean) -> Unit,
-) {
+fun HomeScreen() {
     val scope = rememberCoroutineScope()
     var hardware by remember { mutableStateOf<HardwareReport?>(null) }
     var instances by remember { mutableStateOf<List<InstanceUi>>(emptyList()) }
@@ -177,9 +151,6 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { showRomManager = true }) { Text("ROMs") }
-            TextButton(onClick = { onToggleTheme(!darkTheme) }) {
-                Text(if (darkTheme) "Clair" else "Sombre")
-            }
             Button(onClick = { showCreate = true }) { Text("+ Nouvelle") }
         }
 
