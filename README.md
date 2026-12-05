@@ -1,4 +1,4 @@
-# Vibe Container — v1.1.1 (Rust + Kotlin)
+# Vibe Container — v1.1.2 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -61,6 +61,9 @@ vibe-container/
   dans les logs ; Turnip activé uniquement si le driver est présent.
 - **Logs temps réel** : stdout/stderr du processus capturés dans un ring buffer
   (1024 lignes), consommés par l'UI via `pollLogs` (rafraîchi toutes les 300 ms).
+- **Nouveau v1.1.2 — Mode sombre** : bascule Clair/Sombre dans la barre de
+  titre, suivant le système par défaut, préférence persistée ; barre de statut
+  adaptée au thème.
 - **Nouveau v1.1.1 — Catalogue de téléchargement à 3 sources** :
   1. **Google AOSP** — images GSI officielles (page officielle ouverte depuis
      l'app, lien direct à coller) ;
@@ -111,7 +114,7 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.1 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.1-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.1-arm64-v8a-debug.apk)
+- APK v1.1.2 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.2-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.2-arm64-v8a-debug.apk)
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
 ## Licence
