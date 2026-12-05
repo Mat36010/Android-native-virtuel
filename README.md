@@ -89,6 +89,11 @@ APK produit : `app/build/outputs/apk/debug/app-debug.apk`.
 cd core-rust && cargo test   # 8 tests (validation mount, parsing, topologie)
 ```
 
+## Téléchargement
+
+- APK v1.0.0 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.0.0-arm64-v8a-debug.apk](releases/VibeContainer-v1.0.0-arm64-v8a-debug.apk)
+- Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
+
 ## Licence
 
 Apache-2.0 — voir [LICENSE](LICENSE).
