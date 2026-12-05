@@ -19,6 +19,10 @@ object NativeBridge {
         sharedFoldersJson: String,
     ): String
 
+    /** Extension v1.1 : création via un JSON de configuration complet
+     *  (inclut root_mode "kernel" et kernel_path optionnel). */
+    @JvmStatic external fun createInstanceFromConfig(configJson: String)
+
     @JvmStatic external fun listInstances(): String
 
     @JvmStatic external fun startInstance(id: String)

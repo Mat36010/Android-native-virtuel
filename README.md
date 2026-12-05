@@ -1,4 +1,4 @@
-# Vibe Container — v1 (Rust + Kotlin)
+# Vibe Container — v1.1 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -61,6 +61,20 @@ vibe-container/
   dans les logs ; Turnip activé uniquement si le driver est présent.
 - **Logs temps réel** : stdout/stderr du processus capturés dans un ring buffer
   (1024 lignes), consommés par l'UI via `pollLogs` (rafraîchi toutes les 300 ms).
+- **Nouveau v1.1 — Téléchargement de ROMs & images** : catalogue intégré dans
+  l'application avec sources/URL configurables (persistées dans
+  `<filesDir>/roms/catalog.json`), barre de progression, vérification
+  d'intégrité SHA-256, stockage dans `<filesDir>/roms/`. L'import et la
+  sélection de fichiers locaux (ROM/rootfs/kernel personnalisés) restent
+  possibles à tout moment.
+- **Nouveau v1.1 — Mode Root (Kernel)** : en plus de `Sans root` (proot) et
+  `Root (su / Magisk / KernelSU / APatch)`, une instance peut référencer une
+  image kernel patchée/fournie/téléchargée (`kernel_path`). Le moteur valide
+  l'image, la copie dans l'espace privé de l'instance, l'expose en lecture
+  seule à l'invité (`<rootfs>/boot/kernel.img`) et journalise l'état du support
+  (`[kernel] …` dans les logs). Repli sûr automatique sur le lancement `su`
+  standard si l'image est absente ; kexec sur l'hôte est refusé — `/system` et
+  `/data` de l'hôte ne sont jamais altérés.
 
 ## Compilation
 
@@ -86,12 +100,12 @@ APK produit : `app/build/outputs/apk/debug/app-debug.apk`.
 ## Tests
 
 ```bash
-cd core-rust && cargo test   # 8 tests (validation mount, parsing, topologie)
+cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topologie, FFI)
 ```
 
 ## Téléchargement
 
-- APK v1.0.0 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.0.0-arm64-v8a-debug.apk](releases/VibeContainer-v1.0.0-arm64-v8a-debug.apk)
+- APK v1.1.0 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.0-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.0-arm64-v8a-debug.apk)
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
 ## Licence

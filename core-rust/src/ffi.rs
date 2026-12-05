@@ -50,8 +50,27 @@ fn parse_root_mode(value: &str) -> Result<RootMode> {
     match value {
         "root" => Ok(RootMode::Root),
         "non_root" => Ok(RootMode::NonRoot),
+        "kernel" => Ok(RootMode::Kernel),
         other => Err(CoreError::Invalid(format!("mode root inconnu: {}", other))),
     }
+}
+
+/// Entrée de configuration tolérante (champs optionnels) pour
+/// `createInstanceFromConfig`.
+#[derive(serde::Deserialize)]
+struct ConfigInput {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    image_path: String,
+    #[serde(default)]
+    root_mode: RootMode,
+    #[serde(default)]
+    hw_profile: HwProfile,
+    #[serde(default)]
+    shared_folders: Vec<crate::instance::SharedFolder>,
+    #[serde(default)]
+    kernel_path: Option<String>,
 }
 
 fn parse_hw_profile(value: &str) -> Result<HwProfile> {
@@ -179,9 +198,41 @@ fn create_instance(
         root_mode,
         hw_profile,
         shared_folders,
+        kernel_path: None,
     };
     let instance = store.create(config)?;
     to_jstring(env, &serde_json::to_string(&instance)?)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_vibe_container_NativeBridge_createInstanceFromConfig(
+    mut env: JNIEnv,
+    _class: JClass,
+    config_json: JString,
+) {
+    if let Err(e) = create_instance_from_config(&mut env, &config_json) {
+        throw(&mut env, e);
+    }
+}
+
+/// Création via un JSON de configuration complet (nom, image, mode root
+/// y compris `kernel`, profil, dossiers partagés, kernel_path optionnel).
+/// Extension v1.1 : l'ancienne API `createInstance(...)` reste inchangée.
+fn create_instance_from_config(env: &mut JNIEnv, config_json: &JString) -> Result<()> {
+    let store = InstanceStore::new(data_dir()?)?;
+    let json = get_string(env, config_json)?;
+    let input: ConfigInput = serde_json::from_str(&json)?;
+    let config = InstanceConfig {
+        id: new_instance_id(),
+        name: input.name,
+        image_path: input.image_path,
+        root_mode: input.root_mode,
+        hw_profile: input.hw_profile,
+        shared_folders: input.shared_folders,
+        kernel_path: input.kernel_path,
+    };
+    let _instance = store.create(config)?;
+    Ok(())
 }
 
 #[no_mangle]
@@ -308,4 +359,26 @@ fn poll_logs(env: &mut JNIEnv, id: &JString, max: jint) -> Result<jstring> {
     let runtime = lock_runtime()?;
     let lines = runtime.poll_logs(&id, max.max(0) as usize);
     to_jstring(env, &lines.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_root_modes_including_kernel() {
+        assert_eq!(parse_root_mode("non_root").unwrap(), RootMode::NonRoot);
+        assert_eq!(parse_root_mode("root").unwrap(), RootMode::Root);
+        assert_eq!(parse_root_mode("kernel").unwrap(), RootMode::Kernel);
+        assert!(parse_root_mode("autre").is_err());
+    }
+
+    #[test]
+    fn config_input_defaults() {
+        let input: ConfigInput = serde_json::from_str("{}").unwrap();
+        assert_eq!(input.root_mode, RootMode::NonRoot);
+        assert_eq!(input.hw_profile, HwProfile::Auto);
+        assert!(input.shared_folders.is_empty());
+        assert!(input.kernel_path.is_none());
+    }
 }

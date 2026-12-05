@@ -131,6 +131,8 @@ pub fn build_root_script(instance_root: &Path, cfg: &InstanceConfig) -> Result<S
         ));
     }
 
+    let kernel_img = instance_root.join("kernel").join("kernel.img");
+
     let mut inner = String::from("set -e; ");
     for folder in cfg.shared_folders.iter() {
         let target = guest_to_host_path(&folder.guest_path, &rootfs)?
@@ -148,6 +150,13 @@ pub fn build_root_script(instance_root: &Path, cfg: &InstanceConfig) -> Result<S
             ));
         }
         inner.push_str("; ");
+    }
+    if kernel_img.is_file() {
+        inner.push_str(&format!(
+            "mkdir -p '$ROOTFS/boot' && mount --bind '{k}' '$ROOTFS/boot/kernel.img' \
+             && mount -o remount,ro,bind '$ROOTFS/boot/kernel.img'; ",
+            k = kernel_img.display()
+        ));
     }
     inner.push_str(&format!("exec chroot '{}' /system/bin/sh", rootfs_str));
 
@@ -221,12 +230,40 @@ mod tests {
                 "/instance/shared/dl",
                 true,
             )],
+            kernel_path: None,
         };
         let script = build_root_script(Path::new("/data/run/inst-1"), &cfg).unwrap();
         assert!(script.contains("unshare -m"));
         assert!(script.contains("mount --bind '"));
         assert!(script.contains("remount,ro,bind"));
         assert!(script.contains("chroot '/data/run/inst-1/rootfs'"));
+    }
+
+    #[test]
+    fn root_script_binds_kernel_image_when_present() {
+        let instance_root = std::env::temp_dir().join(format!(
+            "vc-kernel-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(instance_root.join("kernel")).unwrap();
+        std::fs::write(instance_root.join("kernel/kernel.img"), b"KERNEL").unwrap();
+        let cfg = InstanceConfig {
+            id: "inst-k".into(),
+            name: "k".into(),
+            image_path: "/x".into(),
+            root_mode: crate::instance::RootMode::Kernel,
+            hw_profile: crate::instance::HwProfile::Auto,
+            shared_folders: vec![],
+            kernel_path: Some(instance_root.join("kernel/kernel.img").display().to_string()),
+        };
+        let script = build_root_script(&instance_root, &cfg).unwrap();
+        assert!(script.contains("mount --bind '"));
+        assert!(script.contains("/boot/kernel.img'"));
+        assert!(script.contains("remount,ro,bind '$ROOTFS/boot/kernel.img'"));
+        let _ = std::fs::remove_dir_all(&instance_root);
     }
 
     #[test]
@@ -242,6 +279,7 @@ mod tests {
                 "/instance/shared/dl",
                 false,
             )],
+            kernel_path: None,
         };
         let args = build_proot_args(Path::new("/data/run/inst-1"), &cfg).unwrap();
         let expected = format!(

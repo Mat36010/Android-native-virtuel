@@ -8,16 +8,22 @@ use serde::{Deserialize, Serialize};
 use crate::config;
 use crate::error::{CoreError, Result};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RootMode {
-    Root,
+    #[default]
     NonRoot,
+    Root,
+    /// Root côté kernel : une image kernel (patchée ou fournie) est validée,
+    /// copiée dans l'espace privé de l'instance et exposée en lecture seule
+    /// à l'invité. L'hôte n'est jamais altéré (pas de kexec hôte).
+    Kernel,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HwProfile {
+    #[default]
     Auto,
     Tensor,
     Snapdragon,
@@ -46,6 +52,10 @@ pub struct InstanceConfig {
     pub root_mode: RootMode,
     pub hw_profile: HwProfile,
     pub shared_folders: Vec<SharedFolder>,
+    /// Image kernel pour le mode Root (Kernel). Optionnel ; les JSON
+    /// existants (v1.0) continuent de se charger via `#[serde(default)]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -140,5 +150,36 @@ impl InstanceStore {
         fs::remove_file(path)?;
         let _ = fs::remove_dir_all(self.instance_root(id));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v1_json_without_kernel_path_still_loads() {
+        let legacy = r#"{"config":{"id":"inst-1","name":"test","image_path":"/x","root_mode":"root","hw_profile":"auto","shared_folders":[]},"state":"stopped"}"#;
+        let instance: Instance = serde_json::from_str(legacy).unwrap();
+        assert_eq!(instance.config.root_mode, RootMode::Root);
+        assert!(instance.config.kernel_path.is_none());
+    }
+
+    #[test]
+    fn kernel_mode_serializes_as_kernel() {
+        let config = InstanceConfig {
+            id: "inst-2".into(),
+            name: "k".into(),
+            image_path: "/x".into(),
+            root_mode: RootMode::Kernel,
+            hw_profile: HwProfile::Auto,
+            shared_folders: vec![],
+            kernel_path: Some("/data/local/tmp/kernel.img".into()),
+        };
+        let json = serde_json::to_string(&config).unwrap();
+        assert!(json.contains("\"root_mode\":\"kernel\""));
+        assert!(json.contains("kernel_path"));
+        let back: InstanceConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.kernel_path.as_deref(), Some("/data/local/tmp/kernel.img"));
     }
 }

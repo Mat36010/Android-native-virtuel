@@ -66,6 +66,7 @@ data class InstanceUi(
     val hwProfile: String,
     val sharedFolders: List<SharedFolder>,
     val running: Boolean,
+    val kernelPath: String?,
 )
 
 fun parseHardware(json: String): HardwareReport {
@@ -125,8 +126,31 @@ fun parseInstances(json: String): List<InstanceUi> {
                 (0 until folders.length()).map { SharedFolder.fromJson(folders.getJSONObject(it)) }
             } ?: emptyList(),
             running = obj.optString("state") == "running",
+            kernelPath = config.optString("kernel_path").ifBlank { null },
         )
     }
+}
+
+fun instanceConfigJson(
+    name: String,
+    imagePath: String,
+    rootMode: String,
+    hwProfile: String,
+    folders: List<SharedFolder>,
+    kernelPath: String?,
+): String {
+    val shared = JSONArray()
+    folders.forEach { shared.put(it.toJson()) }
+    val obj = JSONObject()
+        .put("name", name)
+        .put("image_path", imagePath)
+        .put("root_mode", rootMode)
+        .put("hw_profile", hwProfile)
+        .put("shared_folders", shared)
+    if (!kernelPath.isNullOrBlank()) {
+        obj.put("kernel_path", kernelPath)
+    }
+    return obj.toString()
 }
 
 fun sharedFoldersJson(folders: List<SharedFolder>): String {

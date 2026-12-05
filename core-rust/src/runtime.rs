@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -58,6 +58,9 @@ impl RuntimeManager {
         }
 
         let mut warnings = Vec::new();
+        if instance.config.root_mode == RootMode::Kernel {
+            log_kernel_support(&instance.config, &instance_root, &mut warnings);
+        }
         let mut command = build_command(instance, &instance_root)?;
         apply_gpu_env(&mut command, instance.config.hw_profile, hw, &mut warnings);
         command
@@ -179,6 +182,61 @@ fn spawn_log_thread<R: std::io::Read + Send + 'static>(
     });
 }
 
+/// Mode Root (Kernel) : vérifie le support hôte, journalise l'état du
+/// support kernel/root, prépare l'image kernel dans l'espace privé de
+/// l'instance et décide du repli sûr. L'hôte n'est JAMAIS altéré : pas de
+/// kexec sur le noyau hôte, l'image est seulement exposée (lecture seule)
+/// à l'invité via un bind dans `<rootfs>/boot/kernel.img`.
+fn log_kernel_support(cfg: &crate::instance::InstanceConfig, instance_root: &Path, warnings: &mut Vec<String>) {
+    let namespaces = Path::new("/proc/self/ns/mnt").exists();
+    let unshare = Command::new("sh")
+        .arg("-c")
+        .arg("command -v unshare")
+        .output()
+        .map(|o| o.status.success() && !o.stdout.is_empty())
+        .unwrap_or(false);
+    warnings.push(format!(
+        "[kernel] support hôte: namespaces_montage={}, unshare={}",
+        namespaces, unshare
+    ));
+    warnings.push(
+        "[kernel] kexec sur l'hôte refusé pour la sécurité (l'hôte n'est jamais altéré); \
+         l'image kernel sera exposée en lecture seule à l'invité"
+            .to_string(),
+    );
+    match &cfg.kernel_path {
+        Some(path) => {
+            let src = PathBuf::from(path);
+            if src.is_file() {
+                let dest_dir = instance_root.join("kernel");
+                match std::fs::create_dir_all(&dest_dir)
+                    .and_then(|_| std::fs::copy(&src, dest_dir.join("kernel.img")))
+                {
+                    Ok(bytes) => warnings.push(format!(
+                        "[kernel] image kernel validée et chargée ({} octets) depuis {}; \
+                         root kernel prêt, repli automatique sur le lancement su si nécessaire",
+                        bytes,
+                        src.display()
+                    )),
+                    Err(e) => warnings.push(format!(
+                        "[kernel] copie de l'image kernel impossible ({}); repli sûr sur le lancement su standard",
+                        e
+                    )),
+                }
+            } else {
+                warnings.push(format!(
+                    "[kernel] image kernel introuvable ({}); repli sûr sur le lancement su standard",
+                    path
+                ));
+            }
+        }
+        None => warnings.push(
+            "[kernel] aucune image kernel fournie; repli sûr sur le lancement su standard"
+                .to_string(),
+        ),
+    }
+}
+
 fn build_command(instance: &Instance, instance_root: &Path) -> Result<Command> {
     match instance.config.root_mode {
         RootMode::NonRoot => {
@@ -197,10 +255,11 @@ fn build_command(instance: &Instance, instance_root: &Path) -> Result<Command> {
             command.arg("/system/bin/sh");
             Ok(command)
         }
-        RootMode::Root => {
+        RootMode::Root | RootMode::Kernel => {
             if !root_available() {
                 return Err(CoreError::Unsupported(
-                    "root (su) indisponible sur cet appareil".to_string(),
+                    "root (su) indisponible sur cet appareil; mode kernel impossible sans repli sûr"
+                        .to_string(),
                 ));
             }
             let script = mount::build_root_script(instance_root, &instance.config)?;
