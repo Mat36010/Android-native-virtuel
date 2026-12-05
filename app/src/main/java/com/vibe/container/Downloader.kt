@@ -17,20 +17,45 @@ data class DownloadResult(
     val sha256: String,
 )
 
+/** Destination de téléchargement/import : ROMs (rootfs/images) ou kernels. */
+enum class DownloadKind(val dirName: String) {
+    Rom("roms"),
+    Kernel("kernels"),
+}
+
+/**
+ * Catalogue de sources officielles (liens de référence, liens directs à
+ * coller depuis ces pages officielles).
+ */
+object RomCatalog {
+    const val AOSP_PAGE = "https://developer.android.com/topic/generic-system-image/releases"
+    const val AOSP_TEMPLATE = "https://dl.google.com/developers/android/<release>/images/gsi/<fichier>.zip"
+    const val LINEAGE_PAGE = "https://download.lineageos.org"
+    const val LINEAGE_TEMPLATE = "https://mirror.lineageos.org/full/<appareil>/<fichier>.zip"
+}
+
 /**
  * Gestionnaire de téléchargement de ROMs / images kernel.
- * - URL de source configurable (catalogue persistant dans <filesDir>/roms/catalog.json)
- * - Téléchargement en .part puis renommage atomique + vérification d'intégrité SHA-256
- * - Stockage dans <filesDir>/roms/
+ * - Sources du catalogue (Google AOSP, LineageOS) ou URL personnalisée
+ * - Import de fichiers locaux depuis le sélecteur système
+ * - Téléchargement en .part puis renommage atomique + vérification SHA-256 (optionnelle)
+ * - Stockage dans <filesDir>/roms/ et <filesDir>/kernels/
  */
 object Downloader {
 
     fun romsDir(filesDir: File): File = File(filesDir, "roms")
 
+    fun kernelsDir(filesDir: File): File = File(filesDir, "kernels")
+
+    fun dirFor(filesDir: File, kind: DownloadKind): File = when (kind) {
+        DownloadKind.Rom -> romsDir(filesDir)
+        DownloadKind.Kernel -> kernelsDir(filesDir)
+    }
+
     fun catalogFile(filesDir: File): File = File(romsDir(filesDir), "catalog.json")
 
-    fun listDownloaded(filesDir: File): List<File> =
-        romsDir(filesDir).listFiles { f -> f.isFile && !f.name.endsWith(".part") }
+    fun listDownloaded(filesDir: File, kind: DownloadKind): List<File> =
+        dirFor(filesDir, kind).listFiles { f -> f.isFile && !f.name.endsWith(".part") }
             ?.sortedBy { it.name } ?: emptyList()
 
     fun loadCatalog(filesDir: File): List<RomSource> {
@@ -55,16 +80,55 @@ object Downloader {
         catalogFile(filesDir).writeText(arr.toString())
     }
 
-    fun deleteDownloaded(filesDir: File, file: File): Boolean {
+    fun deleteDownloaded(filesDir: File, kind: DownloadKind, file: File): Boolean {
         if (!file.exists()) return false
         val canonical = file.canonicalPath
-        if (!canonical.startsWith(romsDir(filesDir).canonicalPath)) return false
+        if (!canonical.startsWith(dirFor(filesDir, kind).canonicalPath)) return false
         return file.delete()
+    }
+
+    /** Importe un fichier local (stream du sélecteur système) dans le
+     *  répertoire correspondant à [kind], sans le déplacer de son origine. */
+    fun importLocal(
+        filesDir: File,
+        kind: DownloadKind,
+        input: java.io.InputStream,
+        displayName: String,
+    ): File {
+        val dir = dirFor(filesDir, kind)
+        dir.mkdirs()
+        val safeName = displayName.substringAfterLast('/').ifBlank {
+            "import-${System.currentTimeMillis()}"
+        }
+        val dest = File(dir, safeName)
+        input.use { src -> dest.outputStream().use { out -> src.copyTo(out) } }
+        return dest
+    }
+
+    /** Télécharge puis, si [expectedSha256] est fourni, vérifie l'intégrité. */
+    fun downloadAndVerify(
+        url: String,
+        filesDir: File,
+        kind: DownloadKind,
+        expectedSha256: String = "",
+        fileName: String? = null,
+        onProgress: (bytesDone: Long, bytesTotal: Long) -> Unit = { _, _ -> },
+    ): DownloadResult {
+        val result = download(url, filesDir, kind, fileName, onProgress)
+        val expected = expectedSha256.trim().lowercase()
+        if (expected.isNotEmpty() && !expected.equals(result.sha256, ignoreCase = true)) {
+            result.file.delete()
+            throw java.io.IOException(
+                "SHA-256 invalide: attendu $expected, obtenu ${result.sha256}",
+            )
+        }
+        return result
     }
 
     fun download(
         url: String,
         filesDir: File,
+        kind: DownloadKind,
         fileName: String? = null,
         onProgress: (bytesDone: Long, bytesTotal: Long) -> Unit = { _, _ -> },
     ): DownloadResult {
@@ -72,7 +136,7 @@ object Downloader {
         require(cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
             "URL invalide (http/https attendu)"
         }
-        val dir = romsDir(filesDir)
+        val dir = dirFor(filesDir, kind)
         dir.mkdirs()
         val name = (fileName ?: cleanUrl.substringAfterLast('/').substringBefore('?'))
             .ifBlank { "rom-${System.currentTimeMillis()}" }

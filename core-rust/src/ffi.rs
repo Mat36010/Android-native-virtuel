@@ -71,6 +71,8 @@ struct ConfigInput {
     shared_folders: Vec<crate::instance::SharedFolder>,
     #[serde(default)]
     kernel_path: Option<String>,
+    #[serde(default)]
+    kernel_source: Option<String>,
 }
 
 fn parse_hw_profile(value: &str) -> Result<HwProfile> {
@@ -199,6 +201,7 @@ fn create_instance(
         hw_profile,
         shared_folders,
         kernel_path: None,
+        kernel_source: None,
     };
     let instance = store.create(config)?;
     to_jstring(env, &serde_json::to_string(&instance)?)
@@ -230,6 +233,7 @@ fn create_instance_from_config(env: &mut JNIEnv, config_json: &JString) -> Resul
         hw_profile: input.hw_profile,
         shared_folders: input.shared_folders,
         kernel_path: input.kernel_path,
+        kernel_source: input.kernel_source,
     };
     let _instance = store.create(config)?;
     Ok(())
@@ -380,5 +384,6 @@ mod tests {
         assert_eq!(input.hw_profile, HwProfile::Auto);
         assert!(input.shared_folders.is_empty());
         assert!(input.kernel_path.is_none());
+        assert!(input.kernel_source.is_none());
     }
 }

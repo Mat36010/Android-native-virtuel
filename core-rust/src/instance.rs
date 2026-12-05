@@ -56,6 +56,10 @@ pub struct InstanceConfig {
     /// existants (v1.0) continuent de se charger via `#[serde(default)]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel_path: Option<String>,
+    /// Libellé de la source de l'image kernel (catalogue AOSP/LineageOS,
+    /// URL personnalisée ou fichier local). Journalisé au démarrage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel_source: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -163,6 +167,7 @@ mod tests {
         let instance: Instance = serde_json::from_str(legacy).unwrap();
         assert_eq!(instance.config.root_mode, RootMode::Root);
         assert!(instance.config.kernel_path.is_none());
+        assert!(instance.config.kernel_source.is_none());
     }
 
     #[test]
@@ -175,11 +180,13 @@ mod tests {
             hw_profile: HwProfile::Auto,
             shared_folders: vec![],
             kernel_path: Some("/data/local/tmp/kernel.img".into()),
+            kernel_source: Some("url personnalisée".into()),
         };
         let json = serde_json::to_string(&config).unwrap();
         assert!(json.contains("\"root_mode\":\"kernel\""));
         assert!(json.contains("kernel_path"));
         let back: InstanceConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(back.kernel_path.as_deref(), Some("/data/local/tmp/kernel.img"));
+        assert_eq!(back.kernel_source.as_deref(), Some("url personnalisée"));
     }
 }

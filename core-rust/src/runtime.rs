@@ -206,6 +206,10 @@ fn log_kernel_support(cfg: &crate::instance::InstanceConfig, instance_root: &Pat
     );
     match &cfg.kernel_path {
         Some(path) => {
+            warnings.push(format!(
+                "[kernel] source de l'image kernel: {}",
+                cfg.kernel_source.as_deref().unwrap_or("non renseignée")
+            ));
             let src = PathBuf::from(path);
             if src.is_file() {
                 let dest_dir = instance_root.join("kernel");

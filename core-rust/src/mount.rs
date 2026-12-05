@@ -231,6 +231,7 @@ mod tests {
                 true,
             )],
             kernel_path: None,
+            kernel_source: None,
         };
         let script = build_root_script(Path::new("/data/run/inst-1"), &cfg).unwrap();
         assert!(script.contains("unshare -m"));
@@ -258,6 +259,7 @@ mod tests {
             hw_profile: crate::instance::HwProfile::Auto,
             shared_folders: vec![],
             kernel_path: Some(instance_root.join("kernel/kernel.img").display().to_string()),
+            kernel_source: Some("fichier local".into()),
         };
         let script = build_root_script(&instance_root, &cfg).unwrap();
         assert!(script.contains("mount --bind '"));
@@ -280,6 +282,7 @@ mod tests {
                 false,
             )],
             kernel_path: None,
+            kernel_source: None,
         };
         let args = build_proot_args(Path::new("/data/run/inst-1"), &cfg).unwrap();
         let expected = format!(

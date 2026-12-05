@@ -1,8 +1,12 @@
 package com.vibe.container
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -206,6 +210,7 @@ fun HomeScreen() {
 
     if (showRomManager) {
         RomManagerDialog(
+            kind = DownloadKind.Rom,
             onSelect = null,
             onDismiss = { showRomManager = false },
         )
@@ -286,9 +291,9 @@ fun InstanceRow(
             )
             instance.kernelPath?.let {
                 Text(
-                    "Kernel : $it",
+                    "Kernel (${instance.kernelSource ?: "source inconnue"}) : $it",
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -307,24 +312,225 @@ fun InstanceRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun DownloadPickSection(
+    title: String,
+    kind: DownloadKind,
+    selectedPath: String?,
+    onSelected: (path: String, sourceLabel: String) -> Unit,
+    onCleared: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val filesDir = remember { context.filesDir }
+    var source by remember { mutableStateOf("aosp") }
+    var customSource by remember { mutableStateOf("catalog") } // catalog | custom
+    var url by remember { mutableStateOf("") }
+    var expectedSha by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var showPicker by remember { mutableStateOf(false) }
+
+    val sourceLabel = when {
+        customSource == "custom" -> "URL personnalisée"
+        source == "aosp" -> "Google AOSP (catalogue)"
+        else -> "LineageOS (catalogue)"
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            busy = true
+            message = null
+            scope.launch {
+                try {
+                    val file = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw java.io.IOException("fichier illisible: $uri")
+                        val name = uri.lastPathSegment
+                            ?: "import-${System.currentTimeMillis()}"
+                        Downloader.importLocal(filesDir, kind, input, name)
+                    }
+                    onSelected(file.absolutePath, "fichier local")
+                    message = "Importé : ${file.name}"
+                } catch (t: Throwable) {
+                    message = "Échec import : ${t.message ?: t.javaClass.simpleName}"
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                selectedPath ?: "Aucun fichier sélectionné",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(onClick = { showPicker = true }) { Text("Fichiers…") }
+            TextButton(
+                enabled = !busy,
+                onClick = { importLauncher.launch("*/*") },
+            ) { Text("Import local…") }
+            if (selectedPath != null) {
+                TextButton(onClick = onCleared) { Text("Retirer") }
+            }
+        }
+
+        Text(
+            "Source de téléchargement :",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row {
+            FilterChip(
+                selected = source == "aosp" && customSource == "catalog",
+                onClick = {
+                    source = "aosp"
+                    customSource = "catalog"
+                    url = RomCatalog.AOSP_TEMPLATE
+                },
+                label = { Text("AOSP") },
+                modifier = Modifier.padding(end = 6.dp),
+            )
+            FilterChip(
+                selected = source == "lineage" && customSource == "catalog",
+                onClick = {
+                    source = "lineage"
+                    customSource = "catalog"
+                    url = RomCatalog.LINEAGE_TEMPLATE
+                },
+                label = { Text("LineageOS") },
+                modifier = Modifier.padding(end = 6.dp),
+            )
+            FilterChip(
+                selected = customSource == "custom",
+                onClick = { customSource = "custom" },
+                label = { Text("Personnalisé") },
+            )
+        }
+
+        when {
+            customSource == "catalog" && source == "aosp" -> {
+                Text(
+                    "Page officielle des GSI (copiez-y le lien direct de l'image arm64) :",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(RomCatalog.AOSP_PAGE)),
+                        )
+                    }
+                }) { Text("Ouvrir developer.android.com — GSI releases") }
+            }
+            customSource == "catalog" && source == "lineage" -> {
+                Text(
+                    "Page officielle des builds (choisissez votre appareil, copiez le lien direct) :",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(RomCatalog.LINEAGE_PAGE)),
+                        )
+                    }
+                }) { Text("Ouvrir download.lineageos.org") }
+            }
+            else -> {
+                Text(
+                    "URL directe de votre fichier (ROM, rootfs ou kernel) :",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            label = { Text("URL de téléchargement") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = expectedSha,
+            onValueChange = { expectedSha = it },
+            label = { Text("SHA-256 attendu (optionnel)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(
+                enabled = url.isNotBlank() && !busy,
+                onClick = {
+                    busy = true
+                    message = null
+                    progress = 0f
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                Downloader.downloadAndVerify(
+                                    url = url.trim(),
+                                    filesDir = filesDir,
+                                    kind = kind,
+                                    expectedSha256 = expectedSha,
+                                ) { done, total ->
+                                    if (total > 0) progress = done.toFloat() / total
+                                }
+                            }
+                            onSelected(result.file.absolutePath, sourceLabel)
+                            message = "OK : ${result.file.name} — SHA-256 ${result.sha256.take(12)}…"
+                        } catch (t: Throwable) {
+                            message = "Échec : ${t.message ?: t.javaClass.simpleName}"
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+            ) { Text(if (busy) "Téléchargement…" else "Télécharger") }
+        }
+        if (busy) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    if (showPicker) {
+        RomManagerDialog(
+            kind = kind,
+            onSelect = { file -> onSelected(file.absolutePath, "fichier local") },
+            onDismiss = { showPicker = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun CreateInstanceDialog(
     onDismiss: () -> Unit,
     onCreate: (configJson: String) -> Unit,
 ) {
-    val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var imagePath by remember { mutableStateOf("") }
     var rootMode by remember { mutableStateOf("non_root") }
     var profile by remember { mutableStateOf("auto") }
     var kernelPath by remember { mutableStateOf<String?>(null) }
-    var kernelUrl by remember { mutableStateOf("") }
+    var kernelSource by remember { mutableStateOf<String?>(null) }
     val shared = remember { mutableStateListOf<SharedFolder>() }
     var hostPath by remember { mutableStateOf("") }
     var readOnly by remember { mutableStateOf(true) }
-    var pickerTarget by remember { mutableStateOf<String?>(null) }
-    var kernelBusy by remember { mutableStateOf(false) }
-    var kernelError by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -338,17 +544,13 @@ fun CreateInstanceDialog(
                     singleLine = true,
                 )
 
-                Text("ROM / image :", style = MaterialTheme.typography.bodySmall)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        imagePath.ifBlank { "Aucun fichier (catalogue ou import local)" },
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    TextButton(onClick = { pickerTarget = "rom" }) { Text("Choisir…") }
-                }
+                DownloadPickSection(
+                    title = "ROM / image",
+                    kind = DownloadKind.Rom,
+                    selectedPath = imagePath.takeIf { it.isNotBlank() },
+                    onSelected = { path, _ -> imagePath = path },
+                    onCleared = { imagePath = "" },
+                )
 
                 Text("Mode d'exécution :", style = MaterialTheme.typography.bodySmall)
                 Row {
@@ -372,62 +574,19 @@ fun CreateInstanceDialog(
                 }
 
                 if (rootMode == "kernel") {
-                    Text(
-                        "Image kernel (patchée / fournie / téléchargée) :",
-                        style = MaterialTheme.typography.bodySmall,
+                    DownloadPickSection(
+                        title = "Image kernel (patchée / fournie / téléchargée — repli sûr : su)",
+                        kind = DownloadKind.Kernel,
+                        selectedPath = kernelPath,
+                        onSelected = { path, src ->
+                            kernelPath = path
+                            kernelSource = src
+                        },
+                        onCleared = {
+                            kernelPath = null
+                            kernelSource = null
+                        },
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            kernelPath ?: "Aucune (repli sûr : lancement su standard)",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        TextButton(onClick = { pickerTarget = "kernel" }) { Text("Choisir…") }
-                        if (kernelPath != null) {
-                            TextButton(onClick = { kernelPath = null }) { Text("Retirer") }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = kernelUrl,
-                        onValueChange = { kernelUrl = it },
-                        label = { Text("… ou URL de kernel à télécharger") },
-                        singleLine = true,
-                        enabled = !kernelBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(
-                            enabled = kernelUrl.isNotBlank() && !kernelBusy,
-                            onClick = {
-                                kernelBusy = true
-                                kernelError = null
-                                scope.launch {
-                                    try {
-                                        val result = withContext(Dispatchers.IO) {
-                                            Downloader.download(kernelUrl.trim(), context.filesDir)
-                                        }
-                                        kernelPath = result.file.absolutePath
-                                    } catch (t: Throwable) {
-                                        kernelError = t.message ?: t.javaClass.simpleName
-                                    } finally {
-                                        kernelBusy = false
-                                    }
-                                }
-                            },
-                        ) { Text(if (kernelBusy) "Téléchargement…" else "Télécharger") }
-                    }
-                    if (kernelBusy) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    kernelError?.let {
-                        Text(
-                            it,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
                 }
 
                 Text("Profil matériel :", style = MaterialTheme.typography.bodySmall)
@@ -497,6 +656,7 @@ fun CreateInstanceDialog(
                             hwProfile = profile,
                             folders = shared.toList(),
                             kernelPath = kernelPath,
+                            kernelSource = kernelSource,
                         ),
                     )
                 },
@@ -506,25 +666,17 @@ fun CreateInstanceDialog(
             TextButton(onClick = onDismiss) { Text("Annuler") }
         },
     )
-
-    pickerTarget?.let { target ->
-        RomManagerDialog(
-            onSelect = { file ->
-                if (target == "rom") imagePath = file.absolutePath else kernelPath = file.absolutePath
-            },
-            onDismiss = { pickerTarget = null },
-        )
-    }
 }
 
 /**
- * Catalogue / gestionnaire de téléchargement : sources URL configurables,
- * téléchargement avec progression + SHA-256, stockage dans <filesDir>/roms/.
- * Si [onSelect] est non nul, la boîte sert aussi de sélecteur de fichier
- * (import manuel ou fichier téléchargé).
+ * Gestionnaire de fichiers téléchargés/importés pour [kind]
+ * (<filesDir>/roms ou <filesDir>/kernels) + sources personnalisées
+ * enregistrées. Si [onSelect] est non nul, la boîte sert aussi de
+ * sélecteur de fichier.
  */
 @Composable
 fun RomManagerDialog(
+    kind: DownloadKind,
     onSelect: ((File) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
@@ -532,13 +684,12 @@ fun RomManagerDialog(
     val scope = rememberCoroutineScope()
     val filesDir = remember { context.filesDir }
     var sources by remember { mutableStateOf(Downloader.loadCatalog(filesDir)) }
-    var downloaded by remember { mutableStateOf(Downloader.listDownloaded(filesDir)) }
+    var downloaded by remember { mutableStateOf(Downloader.listDownloaded(filesDir, kind)) }
     var sourceName by remember { mutableStateOf("") }
     var sourceUrl by remember { mutableStateOf("") }
     var busyUrl by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf<String?>(null) }
-    var sha by remember { mutableStateOf<String?>(null) }
 
     fun persist() {
         Downloader.saveCatalog(filesDir, sources)
@@ -546,17 +697,18 @@ fun RomManagerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ROMs — catalogue & téléchargements") },
+        title = { Text("Fichiers — ${kind.dirName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sources (URL configurables) :", style = MaterialTheme.typography.bodySmall)
+                Text("Sources personnalisées :", style = MaterialTheme.typography.bodySmall)
                 if (sources.isEmpty()) {
                     Text(
-                        "Aucune source. Ajoutez l'URL de vos images (ROM / rootfs / kernel).",
+                        "Aucune source enregistrée (Google AOSP et LineageOS sont " +
+                            "accessibles directement depuis l'assistant de création).",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                LazyColumn(modifier = Modifier.heightIn(max = 150.dp)) {
+                LazyColumn(modifier = Modifier.heightIn(max = 140.dp)) {
                     items(sources.size) { index ->
                         val source = sources[index]
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -574,25 +726,25 @@ fun RomManagerDialog(
                                 onClick = {
                                     busyUrl = source.url
                                     message = null
-                                    sha = null
                                     progress = 0f
                                     scope.launch {
                                         try {
                                             val result = withContext(Dispatchers.IO) {
-                                                Downloader.download(
-                                                    source.url,
-                                                    filesDir,
+                                                Downloader.downloadAndVerify(
+                                                    url = source.url,
+                                                    filesDir = filesDir,
+                                                    kind = kind,
                                                 ) { done, total ->
                                                     if (total > 0) {
                                                         progress = done.toFloat() / total
                                                     }
                                                 }
                                             }
-                                            downloaded = Downloader.listDownloaded(filesDir)
-                                            sha = result.sha256
+                                            downloaded = Downloader.listDownloaded(filesDir, kind)
                                             message = "OK : ${result.file.name} (SHA-256 vérifié)"
                                         } catch (t: Throwable) {
-                                            message = "Échec : ${t.message ?: t.javaClass.simpleName}"
+                                            message =
+                                                "Échec : ${t.message ?: t.javaClass.simpleName}"
                                         } finally {
                                             busyUrl = null
                                         }
@@ -643,14 +795,11 @@ fun RomManagerDialog(
                 }
 
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                sha?.let {
-                    Text(
-                        "SHA-256 : ${it.take(16)}…",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
 
-                Text("Fichiers dans <filesDir>/roms :", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Fichiers dans <filesDir>/${kind.dirName} :",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 if (downloaded.isEmpty()) {
                     Text("Aucun fichier.", style = MaterialTheme.typography.bodySmall)
                 }
@@ -671,8 +820,8 @@ fun RomManagerDialog(
                                 }) { Text("Choisir") }
                             }
                             TextButton(onClick = {
-                                Downloader.deleteDownloaded(filesDir, file)
-                                downloaded = Downloader.listDownloaded(filesDir)
+                                Downloader.deleteDownloaded(filesDir, kind, file)
+                                downloaded = Downloader.listDownloaded(filesDir, kind)
                             }) { Text("Supprimer") }
                         }
                     }
