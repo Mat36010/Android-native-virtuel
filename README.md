@@ -1,4 +1,4 @@
-# Vibe Container — v1.1.3 (Rust + Kotlin)
+# Vibe Container — v1.1.4 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -115,8 +115,25 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.3 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.3-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.3-arm64-v8a-debug.apk)
+- APK v1.1.4 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.4-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.4-arm64-v8a-debug.apk)
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
+
+## Design (v1.1.4)
+
+L'interface applique la maquette « Les deux thèmes » :
+
+- **White Mode Material You** (clair) : fond `#FDFBFF`, surface `#F3EDF7`,
+  primaire `#4F378B`, conteneur primaire `#EADDFF` (texte `#21005D`), bordures
+  `#E6E0EC`.
+- **Dark Mode AMOLED** (sombre) : fond `#090B0F`, surface `#141720`, surface
+  haute `#1E222E`, primaire `#D0BCFF`, conteneur primaire `#381E72`, bordures
+  `#242936`.
+- Le thème **suit uniquement le système** (aucune bascule manuelle) ; palettes
+  dans `app/src/main/java/com/vibe/container/ui/Color.kt`, liaison Material 3
+  dans `ui/Theme.kt`.
+- Structure en 3 onglets (barre de navigation Material 3) : **Accueil**
+  (matériel détecté + instances), **ROMs & Kernels** (catalogue 3 sources,
+  import local), **Console** (logs temps réel avec bouton Copier).
 
 ## Licence
 

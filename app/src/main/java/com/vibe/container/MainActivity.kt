@@ -7,27 +7,46 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,15 +59,31 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vibe.container.ui.AppTheme
+import com.vibe.container.ui.StatusOk
+import com.vibe.container.ui.StatusOff
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private val AppCardShape = RoundedCornerShape(24.dp)
+
+private enum class AppTab(val label: String, val icon: ImageVector) {
+    Accueil("Accueil", Icons.Filled.Home),
+    Fichiers("ROMs & Kernels", Icons.Filled.Download),
+    Console("Console", Icons.Filled.Terminal),
+}
 
 class ContainerApp : android.app.Application() {
     override fun onCreate() {
@@ -71,13 +106,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HomeScreen() {
     val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf(0) }
     var hardware by remember { mutableStateOf<HardwareReport?>(null) }
     var instances by remember { mutableStateOf<List<InstanceUi>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
-    var showRomManager by remember { mutableStateOf(false) }
     var rootAvailable by remember { mutableStateOf(false) }
-    var logFor by remember { mutableStateOf<String?>(null) }
+    var consoleInstance by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         scope.launch {
@@ -123,6 +158,7 @@ fun HomeScreen() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { NativeBridge.deleteInstance(id) }
+                if (consoleInstance == id) consoleInstance = null
                 refresh()
             } catch (t: Throwable) {
                 error = t.message ?: t.javaClass.simpleName
@@ -135,56 +171,52 @@ fun HomeScreen() {
         rootAvailable = withContext(Dispatchers.IO) { NativeBridge.isRootAvailable() }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                AppTab.entries.forEach { entry ->
+                    NavigationBarItem(
+                        selected = tab == entry.ordinal,
+                        onClick = { tab = entry.ordinal },
+                        icon = { Icon(entry.icon, contentDescription = entry.label) },
+                        label = { Text(entry.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
         ) {
-            Text(
-                "Instances Android",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
+            AppHeader(
+                version = BuildConfig.VERSION_NAME,
+                rootAvailable = rootAvailable,
             )
-            TextButton(onClick = { showRomManager = true }) { Text("ROMs") }
-            Button(onClick = { showCreate = true }) { Text("+ Nouvelle") }
-        }
-
-        Text(
-            "Root (su) : ${if (rootAvailable) "disponible" else "indisponible"}",
-            style = MaterialTheme.typography.bodySmall,
-        )
-
-        error?.let {
-            Text(
-                it,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-
-        hardware?.let { HardwareCard(it) }
-
-        if (instances.isEmpty()) {
-            Text(
-                "Aucune instance. Créez-en une pour commencer.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(instances, key = { it.id }) { instance ->
-                InstanceRow(
-                    instance = instance,
-                    onStart = { start(instance.id) },
-                    onStop = { stop(instance.id) },
-                    onLogs = { logFor = instance.id },
-                    onDelete = { delete(instance.id) },
-                )
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (tab) {
+                    0 -> HomeTab(
+                        hardware = hardware,
+                        instances = instances,
+                        error = error,
+                        onStart = { id -> start(id) },
+                        onStop = { id -> stop(id) },
+                        onLogs = { id ->
+                            consoleInstance = id
+                            tab = 2
+                        },
+                        onDelete = { id -> delete(id) },
+                        onCreate = { showCreate = true },
+                    )
+                    1 -> RomsTab()
+                    else -> ConsoleTab(
+                        instances = instances,
+                        selectedId = consoleInstance,
+                        onSelect = { consoleInstance = it },
+                    )
+                }
             }
         }
     }
@@ -207,49 +239,244 @@ fun HomeScreen() {
             },
         )
     }
+}
 
-    if (showRomManager) {
-        RomManagerDialog(
-            kind = DownloadKind.Rom,
-            onSelect = null,
-            onDismiss = { showRomManager = false },
-        )
+@Composable
+fun AppHeader(version: String, rootAvailable: Boolean) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Instances Android",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                version,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        RoundedCornerShape(50),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(top = 6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (rootAvailable) StatusOk else StatusOff),
+            )
+            Text(
+                "Root (su) : ${if (rootAvailable) "disponible" else "indisponible"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
+}
 
-    logFor?.let { id ->
-        LogConsoleDialog(instanceId = id, onClose = { logFor = null })
+@Composable
+fun HomeTab(
+    hardware: HardwareReport?,
+    instances: List<InstanceUi>,
+    error: String?,
+    onStart: (String) -> Unit,
+    onStop: (String) -> Unit,
+    onLogs: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onCreate: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Spacer(Modifier.height(4.dp))
+
+        error?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        hardware?.let { HardwareCard(it) }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Mes instances (${instances.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = onCreate) { Text("+ Nouvelle") }
+        }
+
+        if (instances.isEmpty()) {
+            Text(
+                "Aucune instance. Créez-en une pour commencer.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        instances.forEach { instance ->
+            InstanceRow(
+                instance = instance,
+                onStart = { onStart(instance.id) },
+                onStop = { onStop(instance.id) },
+                onLogs = { onLogs(instance.id) },
+                onDelete = { onDelete(instance.id) },
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
     }
 }
 
 @Composable
 fun HardwareCard(hw: HardwareReport) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    var showDrivers by remember { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Matériel détecté", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "SoC : ${hw.soc.vendor.replaceFirstChar { it.uppercase() }} " +
-                    "${hw.soc.model} (${hw.soc.boardPlatform.ifEmpty { "n/a" }})",
-            )
-            Text("CPU : ${hw.cpu.arch}, ${hw.cpu.coreCount} cœurs")
-            hw.cpu.clusters.forEach { cluster ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Memory,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
                 Text(
-                    "  • Cluster ${cluster.kind} : ${cluster.coreIds.size} cœurs " +
-                        "@ ${cluster.maxFreqKhz / 1000} MHz",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Matériel détecté",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${hw.cpu.arch}, ${hw.cpu.coreCount} c\u0153urs",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            RoundedCornerShape(8.dp),
+                        )
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
-            Text(
-                "GPU : ${hw.gpu.renderer.ifEmpty { hw.gpu.vendor }} — " +
-                    "Vulkan ${if (hw.gpu.vulkan) "oui" else "non"}, " +
-                    "OpenCL ${if (hw.gpu.opencl) "oui" else "non"}",
-            )
-            if (hw.gpu.driverPaths.isNotEmpty()) {
-                Text("Pilotes :", style = MaterialTheme.typography.bodySmall)
-                hw.gpu.driverPaths.forEach { path ->
-                    Text("  • $path", style = MaterialTheme.typography.bodySmall)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        RoundedCornerShape(16.dp),
+                    )
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "SoC : ${hw.soc.vendor.replaceFirstChar { it.uppercase() }} " +
+                        "${hw.soc.model} (${hw.soc.boardPlatform.ifEmpty { "n/a" }})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                hw.cpu.clusters.forEach { cluster ->
+                    Text(
+                        "\u2022 Cluster ${cluster.kind} : ${cluster.coreIds.size} c\u0153urs " +
+                            "@ ${cluster.maxFreqKhz / 1000} MHz",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        RoundedCornerShape(16.dp),
+                    )
+                    .padding(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "GPU : ${hw.gpu.renderer.ifEmpty { hw.gpu.vendor }} \u2014 " +
+                            "Vulkan ${if (hw.gpu.vulkan) "oui" else "non"}, " +
+                            "OpenCL ${if (hw.gpu.opencl) "oui" else "non"}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showDrivers = !showDrivers }) {
+                        Text("Pilotes")
+                    }
+                }
+                if (showDrivers && hw.gpu.driverPaths.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        hw.gpu.driverPaths.forEach { path ->
+                            Text(
+                                "\u2022 $path",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -264,20 +491,45 @@ fun InstanceRow(
     onLogs: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     instance.name,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                AssistChip(
-                    onClick = {},
-                    label = { Text(if (instance.running) "Démarrée" else "Arrêtée") },
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            RoundedCornerShape(50),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (instance.running) StatusOk else StatusOff),
+                    )
+                    Text(
+                        if (instance.running) "Démarrée" else "Arrêtée",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
             }
             val modeLabel = when (instance.rootMode) {
                 "root" -> "Avec root (su)"
@@ -285,14 +537,17 @@ fun InstanceRow(
                 else -> "Sans root"
             }
             Text(
-                "Mode : $modeLabel — Profil : ${instance.hwProfile} — " +
+                "Mode : $modeLabel \u2014 Profil : ${instance.hwProfile} \u2014 " +
                     "${instance.sharedFolders.size} dossier(s) partagé(s)",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             instance.kernelPath?.let {
                 Text(
                     "Kernel (${instance.kernelSource ?: "source inconnue"}) : $it",
                     style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -310,6 +565,35 @@ fun InstanceRow(
     }
 }
 
+@Composable
+fun RomsTab() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Spacer(Modifier.height(4.dp))
+        Column {
+            Text(
+                "Catalogue ROMs & Kernels",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "Téléchargez une image officielle ou importez vos propres fichiers.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        RomManagerPanel(kind = DownloadKind.Rom, onSelect = null)
+        RomManagerPanel(kind = DownloadKind.Kernel, onSelect = null)
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadPickSection(
@@ -323,7 +607,7 @@ fun DownloadPickSection(
     val scope = rememberCoroutineScope()
     val filesDir = remember { context.filesDir }
     var source by remember { mutableStateOf("aosp") }
-    var customSource by remember { mutableStateOf("catalog") } // catalog | custom
+    var customSource by remember { mutableStateOf("catalog") }
     var url by remember { mutableStateOf("") }
     var expectedSha by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -373,11 +657,11 @@ fun DownloadPickSection(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TextButton(onClick = { showPicker = true }) { Text("Fichiers…") }
+            TextButton(onClick = { showPicker = true }) { Text("Fichiers\u2026") }
             TextButton(
                 enabled = !busy,
                 onClick = { importLauncher.launch("*/*") },
-            ) { Text("Import local…") }
+            ) { Text("Import local\u2026") }
             if (selectedPath != null) {
                 TextButton(onClick = onCleared) { Text("Retirer") }
             }
@@ -427,7 +711,7 @@ fun DownloadPickSection(
                             Intent(Intent.ACTION_VIEW, Uri.parse(RomCatalog.AOSP_PAGE)),
                         )
                     }
-                }) { Text("Ouvrir developer.android.com — GSI releases") }
+                }) { Text("Ouvrir developer.android.com \u2014 GSI releases") }
             }
             customSource == "catalog" && source == "lineage" -> {
                 Text(
@@ -486,7 +770,7 @@ fun DownloadPickSection(
                                 }
                             }
                             onSelected(result.file.absolutePath, sourceLabel)
-                            message = "OK : ${result.file.name} — SHA-256 ${result.sha256.take(12)}…"
+                            message = "OK : ${result.file.name} \u2014 SHA-256 ${result.sha256.take(12)}\u2026"
                         } catch (t: Throwable) {
                             message = "Échec : ${t.message ?: t.javaClass.simpleName}"
                         } finally {
@@ -575,7 +859,7 @@ fun CreateInstanceDialog(
 
                 if (rootMode == "kernel") {
                     DownloadPickSection(
-                        title = "Image kernel (patchée / fournie / téléchargée — repli sûr : su)",
+                        title = "Image kernel (patchée / fournie / téléchargée \u2014 repli sûr : su)",
                         kind = DownloadKind.Kernel,
                         selectedPath = kernelPath,
                         onSelected = { path, src ->
@@ -601,13 +885,13 @@ fun CreateInstanceDialog(
                     }
                 }
                 Text(
-                    "Dossiers partagés (hôte → /instance/shared/…)",
+                    "Dossiers partagés (hôte \u2192 /instance/shared/\u2026)",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 shared.forEachIndexed { index, folder ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "${folder.hostPath} → ${folder.guestPath}" +
+                            "${folder.hostPath} \u2192 ${folder.guestPath}" +
                                 if (folder.readOnly) " (RO)" else " (RW)",
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
@@ -668,20 +952,13 @@ fun CreateInstanceDialog(
     )
 }
 
-/**
- * Gestionnaire de fichiers téléchargés/importés pour [kind]
- * (<filesDir>/roms ou <filesDir>/kernels) + sources personnalisées
- * enregistrées. Si [onSelect] est non nul, la boîte sert aussi de
- * sélecteur de fichier.
- */
 @Composable
-fun RomManagerDialog(
+fun RomManagerPanel(
     kind: DownloadKind,
     onSelect: ((File) -> Unit)?,
-    onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val filesDir = remember { context.filesDir }
     var sources by remember { mutableStateOf(Downloader.loadCatalog(filesDir)) }
     var downloaded by remember { mutableStateOf(Downloader.listDownloaded(filesDir, kind)) }
@@ -695,67 +972,86 @@ fun RomManagerDialog(
         Downloader.saveCatalog(filesDir, sources)
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Fichiers — ${kind.dirName}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sources personnalisées :", style = MaterialTheme.typography.bodySmall)
-                if (sources.isEmpty()) {
-                    Text(
-                        "Aucune source enregistrée (Google AOSP et LineageOS sont " +
-                            "accessibles directement depuis l'assistant de création).",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                LazyColumn(modifier = Modifier.heightIn(max = 140.dp)) {
-                    items(sources.size) { index ->
-                        val source = sources[index]
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(source.name, style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    source.url,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            TextButton(
-                                enabled = busyUrl == null,
-                                onClick = {
-                                    busyUrl = source.url
-                                    message = null
-                                    progress = 0f
-                                    scope.launch {
-                                        try {
-                                            val result = withContext(Dispatchers.IO) {
-                                                Downloader.downloadAndVerify(
-                                                    url = source.url,
-                                                    filesDir = filesDir,
-                                                    kind = kind,
-                                                ) { done, total ->
-                                                    if (total > 0) {
-                                                        progress = done.toFloat() / total
-                                                    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Fichiers \u2014 ${kind.dirName}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "<filesDir>/${kind.dirName}/",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (sources.isNotEmpty()) {
+                Text(
+                    "Sources personnalisées :",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                sources.forEachIndexed { index, source ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(source.name, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                source.url,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(
+                            enabled = busyUrl == null,
+                            onClick = {
+                                busyUrl = source.url
+                                message = null
+                                progress = 0f
+                                scope.launch {
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            Downloader.downloadAndVerify(
+                                                url = source.url,
+                                                filesDir = filesDir,
+                                                kind = kind,
+                                            ) { done, total ->
+                                                if (total > 0) {
+                                                    progress = done.toFloat() / total
                                                 }
                                             }
-                                            downloaded = Downloader.listDownloaded(filesDir, kind)
-                                            message = "OK : ${result.file.name} (SHA-256 vérifié)"
-                                        } catch (t: Throwable) {
-                                            message =
-                                                "Échec : ${t.message ?: t.javaClass.simpleName}"
-                                        } finally {
-                                            busyUrl = null
                                         }
+                                        downloaded = Downloader.listDownloaded(filesDir, kind)
+                                        message = "OK : ${result.file.name} (SHA-256 vérifié)"
+                                    } catch (t: Throwable) {
+                                        message =
+                                            "Échec : ${t.message ?: t.javaClass.simpleName}"
+                                    } finally {
+                                        busyUrl = null
                                     }
-                                },
-                            ) { Text(if (busyUrl == source.url) "…" else "Télécharger") }
-                            TextButton(onClick = {
-                                sources = sources.filterIndexed { i, _ -> i != index }
-                                persist()
-                            }) { Text("✕") }
-                        }
+                                }
+                            },
+                        ) { Text(if (busyUrl == source.url) "\u2026" else "Télécharger") }
+                        TextButton(onClick = {
+                            sources = sources.filterIndexed { i, _ -> i != index }
+                            persist()
+                        }) { Text("\u2715") }
                     }
                 }
                 if (busyUrl != null) {
@@ -793,40 +1089,51 @@ fun RomManagerDialog(
                         }
                     }) { Text("Ajouter") }
                 }
+            }
 
-                message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
+            if (downloaded.isEmpty()) {
                 Text(
-                    "Fichiers dans <filesDir>/${kind.dirName} :",
+                    "Aucun fichier.",
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (downloaded.isEmpty()) {
-                    Text("Aucun fichier.", style = MaterialTheme.typography.bodySmall)
-                }
-                LazyColumn(modifier = Modifier.heightIn(max = 180.dp)) {
-                    items(downloaded) { file ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "${file.name} (${file.length() / (1024 * 1024)} Mo)",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (onSelect != null) {
-                                TextButton(onClick = {
-                                    onSelect(file)
-                                    onDismiss()
-                                }) { Text("Choisir") }
-                            }
-                            TextButton(onClick = {
-                                Downloader.deleteDownloaded(filesDir, kind, file)
-                                downloaded = Downloader.listDownloaded(filesDir, kind)
-                            }) { Text("Supprimer") }
-                        }
+            }
+            downloaded.forEach { file ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${file.name} (${file.length() / (1024 * 1024)} Mo)",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (onSelect != null) {
+                        TextButton(onClick = { onSelect(file) }) { Text("Choisir") }
                     }
+                    TextButton(onClick = {
+                        Downloader.deleteDownloaded(filesDir, kind, file)
+                        downloaded = Downloader.listDownloaded(filesDir, kind)
+                    }) { Text("Supprimer") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun RomManagerDialog(
+    kind: DownloadKind,
+    onSelect: ((File) -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Fichiers \u2014 ${kind.dirName}") },
+        text = {
+            RomManagerPanel(kind = kind, onSelect = onSelect)
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Fermer") }
@@ -835,34 +1142,126 @@ fun RomManagerDialog(
 }
 
 @Composable
-fun LogConsoleDialog(instanceId: String, onClose: () -> Unit) {
+fun ConsoleTab(
+    instances: List<InstanceUi>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+) {
     val lines = remember { mutableStateListOf<String>() }
-    LaunchedEffect(instanceId) {
+    val clipboard = LocalClipboardManager.current
+
+    LaunchedEffect(selectedId) {
+        lines.clear()
         while (true) {
-            val chunk = withContext(Dispatchers.IO) {
-                NativeBridge.pollLogs(instanceId, 200)
-            }
-            if (chunk.isNotEmpty()) {
-                lines.addAll(chunk.split('\n'))
-                if (lines.size > 2000) {
-                    lines.subList(0, lines.size - 2000).clear()
+            val id = selectedId
+            if (id != null) {
+                val chunk = withContext(Dispatchers.IO) {
+                    runCatching { NativeBridge.pollLogs(id, 200) }.getOrDefault("")
+                }
+                if (chunk.isNotEmpty()) {
+                    lines.addAll(chunk.split('\n').filter { it.isNotBlank() })
+                    if (lines.size > 2000) {
+                        lines.subList(0, lines.size - 2000).clear()
+                    }
                 }
             }
             delay(300)
         }
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Logs — $instanceId") },
-        text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
-                items(lines.size) { index ->
-                    Text(lines[index], style = MaterialTheme.typography.bodySmall)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Spacer(Modifier.height(4.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Filled.Terminal,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                "Console temps réel",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                enabled = lines.isNotEmpty(),
+                onClick = {
+                    clipboard.setText(AnnotatedString(lines.joinToString("\n")))
+                },
+            ) {
+                Icon(
+                    Icons.Filled.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Copier")
+            }
+        }
+
+        if (instances.isEmpty()) {
+            Text(
+                "Aucune instance. Démarrez-en une pour voir ses logs.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(instances, key = { it.id }) { instance ->
+                    FilterChip(
+                        selected = selectedId == instance.id,
+                        onClick = { onSelect(instance.id) },
+                        label = { Text(instance.name) },
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onClose) { Text("Fermer") }
-        },
-    )
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            shape = AppCardShape,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            if (selectedId == null) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Sélectionnez une instance pour afficher ses logs.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(lines.size) { index ->
+                        Text(
+                            lines[index],
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }

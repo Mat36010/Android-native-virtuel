@@ -2,11 +2,13 @@ package com.vibe.container.ui
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
@@ -31,9 +33,15 @@ private val LightColorScheme = lightColorScheme(
     onBackground = LightOnBackground,
     surface = LightSurface,
     onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceVariant,
+    surfaceVariant = LightSurfaceHigh,
     onSurfaceVariant = LightOnSurfaceVariant,
-    outline = LightOutline,
+    outline = LightOutlineStrong,
+    outlineVariant = LightOutline,
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = LightSurface,
+    surfaceContainer = LightSurface,
+    surfaceContainerHigh = LightSurfaceHigh,
+    surfaceContainerHighest = LightSurfaceHigh,
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -57,14 +65,21 @@ private val DarkColorScheme = darkColorScheme(
     onBackground = DarkOnBackground,
     surface = DarkSurface,
     onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
+    surfaceVariant = DarkSurfaceHigh,
     onSurfaceVariant = DarkOnSurfaceVariant,
-    outline = DarkOutline,
+    outline = DarkOutlineStrong,
+    outlineVariant = DarkOutline,
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = DarkSurface,
+    surfaceContainer = DarkSurface,
+    surfaceContainerHigh = DarkSurfaceHigh,
+    surfaceContainerHighest = DarkSurfaceHigh,
 )
 
 /**
- * Thème de l'application : suit strictement le mode système
- * (clair/sombre) et adapte la barre de statut en conséquence.
+ * Thème de l'application : suit strictement le mode système (clair/sombre),
+ * applique les palettes Material You (White Mode) / Dark AMOLED et adapte
+ * la barre de statut en conséquence. Aucune bascule manuelle.
  */
 @Composable
 fun AppTheme(
