@@ -1,0 +1,329 @@
+package com.vortex.inspector.logs
+
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import com.vortex.inspector.shizuku.ShizukuManager
+import com.vortex.inspector.shizuku.ShizukuState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.BufferedReader
+import java.text.SimpleDateFormat
+import java.util.ArrayDeque
+import java.util.Date
+import java.util.Locale
+
+data class LogUiState(
+    val shizukuState: ShizukuState = ShizukuState.SERVER_STOPPED,
+    val permissionGranted: Boolean = false,
+    val targetPackage: String = "",
+    val targetPids: Set<Int> = emptySet(),
+    val capturing: Boolean = false,
+    val paused: Boolean = false,
+    val entries: List<LogEntry> = emptyList(),
+    val filtered: List<LogEntry> = emptyList(),
+    val levels: Set<LogLevel> = emptySet(),
+    val keyword: String = "",
+    val autoScroll: Boolean = true,
+    val lineCount: Int = 0,
+    val statusMessage: String = ""
+)
+
+class LogRepository(
+    private val shizuku: ShizukuManager,
+    private val scope: CoroutineScope
+) {
+
+    private val _state = MutableStateFlow(LogUiState())
+    val state: StateFlow<LogUiState> = _state.asStateFlow()
+
+    private val buffer = ArrayDeque<LogEntry>()
+    private val bufferLock = Any()
+    private var lastEntry: LogEntry? = null
+
+    private var readerJob: Job? = null
+    private var pidJob: Job? = null
+    private var publisherJob: Job? = null
+    private var streamFd: ParcelFileDescriptor? = null
+
+    @Volatile
+    private var dirty = false
+
+    @Volatile
+    private var wasCapturing = false
+
+    init {
+        publisherJob = scope.launch(Dispatchers.Default) {
+            while (isActive) {
+                delay(PUBLISH_INTERVAL_MS)
+                if (dirty) {
+                    dirty = false
+                    publish()
+                }
+            }
+        }
+    }
+
+    fun setTarget(pkg: String) {
+        val restarting = _state.value.capturing
+        if (restarting) stopStreams()
+        _state.value = _state.value.copy(targetPackage = pkg.trim(), targetPids = emptySet())
+        if (restarting) startCapture()
+    }
+
+    fun setLevels(levels: Set<LogLevel>) {
+        _state.value = _state.value.copy(levels = levels)
+        dirty = true
+    }
+
+    fun toggleLevel(level: LogLevel) {
+        val current = _state.value.levels.toMutableSet()
+        if (!current.remove(level)) current.add(level)
+        setLevels(current)
+    }
+
+    fun setKeyword(keyword: String) {
+        _state.value = _state.value.copy(keyword = keyword)
+        dirty = true
+    }
+
+    fun setAutoScroll(enabled: Boolean) {
+        _state.value = _state.value.copy(autoScroll = enabled)
+    }
+
+    fun togglePause() {
+        val s = _state.value
+        if (s.paused) {
+            _state.value = s.copy(paused = false)
+            dirty = true
+        } else {
+            _state.value = s.copy(paused = true)
+        }
+    }
+
+    fun clearBuffer() {
+        synchronized(bufferLock) {
+            buffer.clear()
+            lastEntry = null
+        }
+        _state.value = _state.value.copy(entries = emptyList(), filtered = emptyList(), lineCount = 0)
+    }
+
+    fun startCapture() {
+        val s = _state.value
+        if (s.shizukuState != ShizukuState.READY) {
+            _state.value = s.copy(
+                statusMessage = "Shizuku non connecte : autorise l'acces avant de demarrer la capture."
+            )
+            return
+        }
+        if (s.targetPackage.isBlank()) {
+            _state.value = s.copy(
+                statusMessage = "Saisis d'abord le package cible (ex: com.vibe.container)."
+            )
+            return
+        }
+        stopStreams()
+        val fdResult = shizuku.stream(
+            arrayOf("logcat", "-v", "threadtime", "-b", "main", "-b", "system", "-b", "crash")
+        )
+        val fd = fdResult.getOrNull()
+        if (fd == null) {
+            _state.value = s.copy(
+                statusMessage = "Echec du flux logcat : " +
+                    (fdResult.exceptionOrNull()?.message ?: "cause inconnue")
+            )
+            return
+        }
+        streamFd = fd
+        readerJob = scope.launch(Dispatchers.IO) {
+            try {
+                ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { reader ->
+                    var line = reader.readLine()
+                    while (line != null) {
+                        handleRawLine(line)
+                        line = reader.readLine()
+                    }
+                }
+                if (currentCoroutineContext().isActive) {
+                    _state.value = _state.value.copy(
+                        statusMessage = "Flux logcat termine (le service Shizuku s'est arrete ?). Relance la capture."
+                    )
+                }
+            } catch (t: CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                Log.w(TAG, "lecture interrompue", t)
+                _state.value = _state.value.copy(
+                    statusMessage = "Lecture interrompue : ${t.message ?: t.javaClass.simpleName}"
+                )
+            }
+        }
+        pidJob = scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                refreshPids()
+                delay(PID_REFRESH_MS)
+            }
+        }
+        _state.value = _state.value.copy(
+            capturing = true,
+            paused = false,
+            statusMessage = ""
+        )
+    }
+
+    fun stopCapture() {
+        wasCapturing = false
+        stopStreams()
+        _state.value = _state.value.copy(
+            capturing = false,
+            statusMessage = "Capture arretee."
+        )
+    }
+
+    fun onShizukuState(newState: ShizukuState) {
+        val granted = newState == ShizukuState.READY
+        when (newState) {
+            ShizukuState.DEAD -> {
+                if (_state.value.capturing) {
+                    wasCapturing = true
+                    stopStreams()
+                }
+                _state.value = _state.value.copy(
+                    shizukuState = newState,
+                    permissionGranted = false,
+                    capturing = false,
+                    statusMessage = "Service Shizuku interrompu — reconnexion automatique des qu'il redemarre..."
+                )
+            }
+            ShizukuState.READY -> {
+                _state.value = _state.value.copy(
+                    shizukuState = newState,
+                    permissionGranted = true,
+                    statusMessage = ""
+                )
+                if (wasCapturing) {
+                    wasCapturing = false
+                    startCapture()
+                }
+            }
+            else -> {
+                _state.value = _state.value.copy(
+                    shizukuState = newState,
+                    permissionGranted = granted
+                )
+            }
+        }
+    }
+
+    fun listThirdPartyPackages(): List<String> {
+        val out = shizuku.exec(arrayOf("pm", "list", "packages", "-3"), PACKAGE_LIST_TIMEOUT_MS)
+            .getOrNull()
+            .orEmpty()
+        return out.lineSequence()
+            .mapNotNull { line ->
+                val name = line.removePrefix("package:").trim()
+                name.takeIf { it.isNotBlank() && it != line.trim() }
+            }
+            .sorted()
+            .toList()
+    }
+
+    fun entriesText(indices: List<Int>): String {
+        val s = _state.value
+        val source = if (indices.isEmpty()) {
+            s.filtered
+        } else {
+            indices.filter { it in s.filtered.indices }.map { s.filtered[it] }
+        }
+        return source.joinToString("\n") { entry ->
+            "${entry.timestamp} ${entry.pid}/${entry.tid} ${entry.level.label} ${entry.tag}: ${entry.message}"
+        }
+    }
+
+    fun exportText(indices: List<Int>): String {
+        val s = _state.value
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        val header = buildString {
+            append("# Vortex Inspector — export de logs\n")
+            append("# Date : ").append(now).append('\n')
+            append("# Package cible : ").append(s.targetPackage.ifBlank { "(tous)" }).append('\n')
+            append("# Evenements en memoire : ").append(s.lineCount).append('\n')
+            append('\n')
+        }
+        return header + entriesText(indices) + "\n"
+    }
+
+    private fun handleRawLine(raw: String) {
+        val parsed = LogParser.parse(raw, lastEntry) ?: return
+        synchronized(bufferLock) {
+            if (parsed.continuation && buffer.isNotEmpty()) {
+                buffer.removeLast()
+            }
+            buffer.addLast(parsed)
+            while (buffer.size > MAX_LINES) {
+                buffer.pollFirst()
+            }
+            lastEntry = parsed
+        }
+        dirty = true
+    }
+
+    private fun refreshPids() {
+        val pkg = _state.value.targetPackage
+        if (pkg.isBlank()) return
+        val out = shizuku.exec(arrayOf("pidof", pkg), PID_EXEC_TIMEOUT_MS).getOrNull().orEmpty().trim()
+        val pids = out.split(WHITESPACE)
+            .filter { it.isNotEmpty() }
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+        if (pids != _state.value.targetPids) {
+            _state.value = _state.value.copy(targetPids = pids)
+            dirty = true
+        }
+    }
+
+    private fun publish() {
+        val snapshot = synchronized(bufferLock) { buffer.toList() }
+        val s = _state.value
+        if (s.paused) {
+            _state.value = s.copy(lineCount = snapshot.size)
+            return
+        }
+        val pkg = s.targetPackage.takeIf { it.isNotBlank() }
+        val filtered = snapshot.filter { entry ->
+            LogParser.matchesFilters(entry, s.levels, s.keyword, pkg, s.targetPids)
+        }
+        _state.value = s.copy(entries = snapshot, filtered = filtered, lineCount = snapshot.size)
+    }
+
+    private fun stopStreams() {
+        pidJob?.cancel()
+        pidJob = null
+        readerJob?.cancel()
+        readerJob = null
+        try {
+            streamFd?.close()
+        } catch (_: Throwable) {
+        }
+        streamFd = null
+    }
+
+    private companion object {
+        const val TAG = "LogRepository"
+        const val MAX_LINES = 5000
+        const val PUBLISH_INTERVAL_MS = 120L
+        const val PID_REFRESH_MS = 5000L
+        const val PID_EXEC_TIMEOUT_MS = 8000L
+        const val PACKAGE_LIST_TIMEOUT_MS = 20000L
+        val WHITESPACE = Regex("\\s+")
+    }
+}

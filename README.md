@@ -5,6 +5,46 @@ Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
 secondaire local (mode Sans root via proot, mode Avec root via `su`/Magisk /
 KernelSU / APatch), avec détection matérielle Tensor / Snapdragon.
 
+## Vortex Inspector (application compagnon)
+
+`inspector/` contient **Vortex Inspector**, une application Android autonome
+(Kotlin + Jetpack Compose, package `com.vortex.inspector`) dédiée au
+débogage et à la capture de logs d'une application cible (VortexDroid ou
+toute autre app) via **Shizuku** :
+
+- **Connexion Shizuku** : détection automatique (installé / serveur arrêté /
+  permission requise / connecté / interrompu), demande de permission runtime
+  et reconnexion automatique si le service Shizuku redémarre (la capture
+  reprend toute seule).
+- **Service utilisateur Shizuku (AIDL)** : `InspectorService` expose
+  `exec()` (commandes bloquantes : `pm list packages`, `pidof`…) et
+  `stream()` (flux pipe `ParcelFileDescriptor`) pour lire `logcat -v
+  threadtime` sur les buffers `main`, `system` et **`crash`** — les crashs
+  et stack traces du package cible sont capturés même si l'application
+  plante au démarrage.
+- **Flux de logs** : parsing temps réel (`LogParser`, format threadtime,
+  fusion des lignes de continuation), filtre par PID rafraîchi toutes les
+  5 s (`pidof`) + lignes mentionnant le package, filtres par niveau
+  (V/D/I/W/E/F) et par mot-clé ; buffer mémoire de 5 000 lignes exposé via
+  `StateFlow` (publication throttlée à 120 ms).
+- **Interface** : statut Shizuku + package cible (saisie ou sélecteur des
+  apps tierces), démarrage/arrêt de capture avec PID affichés, pause/reprise,
+  défilement automatique, sélection de lignes par tap, copie (sélection ou
+  tout le filtre), effacement du tampon, export `.log` horodaté via SAF.
+- **Architecture** : couches séparées `shizuku/` (ShizukuManager + service
+  AIDL), `logs/` (LogParser/LogRepository, `StateFlow`) et `ui/`
+  (Compose), thème Material 3 suivant le système.
+
+Build :
+
+```bash
+cd inspector && gradle :app:assembleDebug
+```
+
+- APK v1.0.0 (debug, Android 8.0+, Shizuku requis) :
+  [releases/VortexInspector-v1.0.0-debug.apk](releases/VortexInspector-v1.0.0-debug.apk)
+  SHA-256 : `88f2a5a61516cef6864682b375fb4b80cbde273b63eae95317131e293a6f6376`.
+
 ## Arborescence
 
 ```
@@ -35,6 +75,12 @@ vibe-container/
 │           ├── NativeBridge.kt     # Déclarations external fun (JNI)
 │           ├── Models.kt           # Parsing JSON (org.json) des rapports/instances
 │           └── MainActivity.kt     # UI : matériel, instances, assistant, console logs
+├── inspector/                       # Vortex Inspector (application compagnon Shizuku)
+│   └── app/src/main/java/com/vortex/inspector/
+│       ├── shizuku/                 # ShizukuManager + état de connexion
+│       ├── service/                 # UserService AIDL (exec/stream, logcat)
+│       ├── logs/                    # LogParser + LogRepository (StateFlow)
+│       └── ui/                      # UI Compose (statut, filtres, flux de logs)
 └── scripts/
     ├── build-rust.sh               # cargo ndk -> app/src/main/jniLibs
     └── build-apk.sh                # Rust + assembleDebug
@@ -116,6 +162,7 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 ## Téléchargement
 
 - APK v1.1.11 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk)
+- APK Vortex Inspector v1.0.0 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.0-debug.apk](releases/VortexInspector-v1.0.0-debug.apk)
   SHA-256 : `6cf3e148d64ad262a89857bc6154da6b00990642fe63f4c8fbf00ea262eed768` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
