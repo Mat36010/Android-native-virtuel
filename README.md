@@ -173,8 +173,8 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.2.3 (arm64-v8a, debug, Android 8.0+, paquet ) : [releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk)
-  SHA-256 :  —
+- APK v1.2.3 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk)
+  SHA-256 : `f46dc8a89fa400bc3c913115c6e04379d69af849c2728eece25f00b74058bd5c` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK v1.2.2 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.2-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.2-arm64-v8a-debug.apk)
   SHA-256 : `70e6b4c342a6f93efebb82a666ccd55f3598aba4b6636119e0d6d07799bd93fd` —
@@ -214,13 +214,13 @@ L'interface applique la maquette « Les deux thèmes » :
 
 ## Nouveautés v1.2.3
 
-- **Changement d'identifiant d'application** :  →
-  **** (namespace Gradle, , arborescence
-   et symboles JNI renommés
-  ). L'APK s'installe comme une
+- **Changement d'identifiant d'application** : `com.vibe.container` →
+  **`com.vortex.droid`** (namespace Gradle, `applicationId`, arborescence
+  `app/src/main/java/com/vortex/droid/` et symboles JNI renommés
+  `Java_com_vortex_droid_NativeBridge_*`). L'APK s'installe comme une
   **nouvelle application** : les données d'une installation précédente
-  () ne sont pas migrées automatiquement.
-- Vortex Inspector : package cible d'exemple mis à jour ().
+  (`com.vibe.container`) ne sont pas migrées automatiquement.
+- Vortex Inspector : package cible d'exemple mis à jour (`com.vortex.droid`).
 
 ## Fonctionnement sur Pixel 7 (guide rapide)
 
