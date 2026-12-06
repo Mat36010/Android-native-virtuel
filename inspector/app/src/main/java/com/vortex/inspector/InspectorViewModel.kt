@@ -18,6 +18,11 @@ class InspectorViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         manager.listener = { newState -> repository.onShizukuState(newState) }
         manager.initialize()
+        manager.startMonitor(viewModelScope)
+    }
+
+    fun checkConnectionNow() {
+        manager.checkConnection()
     }
 
     fun requestPermission() {

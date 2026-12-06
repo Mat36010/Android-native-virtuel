@@ -9,6 +9,12 @@ import android.os.ParcelFileDescriptor
 import com.vortex.inspector.service.IInspectorService
 import com.vortex.inspector.service.InspectorService
 import rikka.shizuku.Shizuku
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -26,6 +32,8 @@ class ShizukuManager(private val context: Context) {
 
     private val serviceRef = AtomicReference<IInspectorService?>(null)
     private val bound = AtomicBoolean(false)
+    private var monitorJob: Job? = null
+    private var lastNotified: ShizukuState? = null
 
     private val userServiceArgs =
         Shizuku.UserServiceArgs(ComponentName(context, InspectorService::class.java))
@@ -104,26 +112,85 @@ class ShizukuManager(private val context: Context) {
         }
     }
 
-    fun exec(cmd: Array<String>, timeoutMs: Long): Result<String> {
-        val service = serviceRef.get()
-            ?: return Result.failure(IllegalStateException("Service Shizuku non connecte"))
-        return runCatching { service.exec(cmd, timeoutMs).orEmpty() }
-    }
-
-    fun stream(cmd: Array<String>): Result<ParcelFileDescriptor> {
-        val service = serviceRef.get()
-            ?: return Result.failure(IllegalStateException("Service Shizuku non connecte"))
-        return runCatching {
-            service.stream(cmd) ?: throw IllegalStateException("Flux indisponible")
+    fun startMonitor(scope: CoroutineScope) {
+        if (monitorJob?.isActive == true) return
+        monitorJob = scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                delay(MONITOR_INTERVAL_MS)
+                runCatching { checkConnection() }
+            }
         }
     }
 
-    fun release() {
-        runCatching { Shizuku.removeRequestPermissionResultListener(permissionListener) }
+    fun stopMonitor() {
+        monitorJob?.cancel()
+        monitorJob = null
+    }
+
+    fun checkConnection() {
+        val state = refreshState()
+        when (state) {
+            ShizukuState.READY -> {
+                val service = serviceRef.get()
+                when {
+                    service == null -> ensureService()
+                    !isServiceAlive(service) -> {
+                        dropService()
+                        notify(ShizukuState.DEAD)
+                        ensureService()
+                    }
+                }
+            }
+            else -> notify(state)
+        }
+    }
+
+    private fun isServiceAlive(service: IInspectorService): Boolean =
+        runCatching { service.ping() }.getOrDefault(false)
+
+    private fun dropService() {
+        serviceRef.set(null)
         if (bound.compareAndSet(true, false)) {
             runCatching { Shizuku.unbindUserService(userServiceArgs, connection, true) }
         }
-        serviceRef.set(null)
+    }
+
+    private fun obtainService(): IInspectorService? {
+        val current = serviceRef.get()
+        if (current != null && isServiceAlive(current)) return current
+        if (current != null) {
+            dropService()
+            notify(ShizukuState.DEAD)
+        }
+        ensureService()
+        return serviceRef.get()
+    }
+
+    fun ensureConnected(): Boolean {
+        if (refreshState() != ShizukuState.READY) return false
+        if (serviceRef.get() == null) ensureService()
+        return serviceRef.get() != null
+    }
+
+    fun exec(cmd: Array<String>, timeoutMs: Long): Result<String> {
+        val service = obtainService()
+            ?: return Result.failure(IllegalStateException("Service Shizuku non connecte"))
+        return runCatching { service.exec(cmd, timeoutMs).orEmpty() }
+            .onFailure { dropService() }
+    }
+
+    fun stream(cmd: Array<String>): Result<ParcelFileDescriptor> {
+        val service = obtainService()
+            ?: return Result.failure(IllegalStateException("Service Shizuku non connecte"))
+        return runCatching {
+            service.stream(cmd) ?: throw IllegalStateException("Flux indisponible")
+        }.onFailure { dropService() }
+    }
+
+    fun release() {
+        stopMonitor()
+        runCatching { Shizuku.removeRequestPermissionResultListener(permissionListener) }
+        dropService()
     }
 
     private fun isShizukuInstalled(): Boolean = try {
@@ -134,11 +201,14 @@ class ShizukuManager(private val context: Context) {
     }
 
     private fun notify(state: ShizukuState) {
+        if (state == lastNotified) return
+        lastNotified = state
         listener?.invoke(state)
     }
 
     private companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.manager"
         const val REQUEST_CODE = 1001
+        const val MONITOR_INTERVAL_MS = 3000L
     }
 }

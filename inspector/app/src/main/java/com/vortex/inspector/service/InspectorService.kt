@@ -12,6 +12,8 @@ class InspectorService : IInspectorService.Stub() {
         Thread(runnable, "inspector-worker").apply { isDaemon = true }
     }
 
+    override fun ping(): Boolean = true
+
     override fun exec(cmd: Array<out String>, timeoutMs: Long): String {
         return try {
             val process = ProcessBuilder(*cmd).redirectErrorStream(true).start()

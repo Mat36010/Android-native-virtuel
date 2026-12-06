@@ -14,8 +14,11 @@ toute autre app) via **Shizuku** :
 
 - **Connexion Shizuku** : détection automatique (installé / serveur arrêté /
   permission requise / connecté / interrompu), demande de permission runtime
-  et reconnexion automatique si le service Shizuku redémarre (la capture
-  reprend toute seule).
+  et **vérification continue** de la connexion : un moniteur interroge
+  Shizuku toutes les 3 s (`pingBinder` + `ping()` du service utilisateur
+  AIDL), la connexion est revérifiée à chaque reprise de l'activité et avant
+  chaque commande ; si le service distant est mort, il est rebindé
+  automatiquement et la capture reprend toute seule.
 - **Service utilisateur Shizuku (AIDL)** : `InspectorService` expose
   `exec()` (commandes bloquantes : `pm list packages`, `pidof`…) et
   `stream()` (flux pipe `ParcelFileDescriptor`) pour lire `logcat -v
@@ -41,9 +44,9 @@ Build :
 cd inspector && gradle :app:assembleDebug
 ```
 
-- APK v1.0.0 (debug, Android 8.0+, Shizuku requis) :
-  [releases/VortexInspector-v1.0.0-debug.apk](releases/VortexInspector-v1.0.0-debug.apk)
-  SHA-256 : `88f2a5a61516cef6864682b375fb4b80cbde273b63eae95317131e293a6f6376`.
+- APK v1.0.1 (debug, Android 8.0+, Shizuku requis) :
+  [releases/VortexInspector-v1.0.1-debug.apk](releases/VortexInspector-v1.0.1-debug.apk)
+  SHA-256 : `ec253ec9670c35af6c8ffdc062bf95aec4e82f98671ca5bb7aceae2415c390ba`.
 
 ## Arborescence
 
@@ -162,7 +165,7 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 ## Téléchargement
 
 - APK v1.1.11 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk)
-- APK Vortex Inspector v1.0.0 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.0-debug.apk](releases/VortexInspector-v1.0.0-debug.apk)
+- APK Vortex Inspector v1.0.1 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.1-debug.apk](releases/VortexInspector-v1.0.1-debug.apk)
   SHA-256 : `6cf3e148d64ad262a89857bc6154da6b00990642fe63f4c8fbf00ea262eed768` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).

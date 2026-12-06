@@ -119,9 +119,10 @@ class LogRepository(
 
     fun startCapture() {
         val s = _state.value
-        if (s.shizukuState != ShizukuState.READY) {
+        if (!shizuku.ensureConnected()) {
             _state.value = s.copy(
-                statusMessage = "Shizuku non connecte : autorise l'acces avant de demarrer la capture."
+                shizukuState = shizuku.refreshState(),
+                statusMessage = "Shizuku non connecte : demarre le service et autorise l'acces avant de capturer."
             )
             return
         }
