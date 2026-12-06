@@ -1,4 +1,4 @@
-//! Pont JNI vers Kotlin (`com.vibe.container.NativeBridge`).
+//! Pont JNI vers Kotlin (`com.vortex.droid.NativeBridge`).
 //!
 //! Toutes les méthodes sont statiques côté Java/Kotlin ; les erreurs Rust
 //! sont remontées sous forme d'exceptions `RuntimeException`.
@@ -110,7 +110,7 @@ fn new_instance_id() -> String {
 // ---------------------------------------------------------------------------
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_setDataDir(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_setDataDir(
     mut env: JNIEnv,
     _class: JClass,
     path: JString,
@@ -127,7 +127,7 @@ fn set_data_dir(env: &mut JNIEnv, path: &JString) -> Result<()> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_detectHardware(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_detectHardware(
     mut env: JNIEnv,
     _class: JClass,
 ) -> jstring {
@@ -146,7 +146,7 @@ fn detect_hardware(env: &mut JNIEnv) -> Result<jstring> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_isRootAvailable(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_isRootAvailable(
     _env: JNIEnv,
     _class: JClass,
 ) -> jboolean {
@@ -158,7 +158,7 @@ pub extern "system" fn Java_com_vibe_container_NativeBridge_isRootAvailable(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_createInstance(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_createInstance(
     mut env: JNIEnv,
     _class: JClass,
     name: JString,
@@ -221,7 +221,7 @@ fn create_instance(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_createInstanceFromConfig(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_createInstanceFromConfig(
     mut env: JNIEnv,
     _class: JClass,
     config_json: JString,
@@ -257,7 +257,7 @@ fn create_instance_from_config(env: &mut JNIEnv, config_json: &JString) -> Resul
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_listInstances(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_listInstances(
     mut env: JNIEnv,
     _class: JClass,
 ) -> jstring {
@@ -287,7 +287,7 @@ fn list_instances(env: &mut JNIEnv) -> Result<jstring> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_startInstance(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_startInstance(
     mut env: JNIEnv,
     _class: JClass,
     id: JString,
@@ -313,7 +313,7 @@ fn start_instance(env: &mut JNIEnv, id: &JString) -> Result<()> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_stopInstance(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_stopInstance(
     mut env: JNIEnv,
     _class: JClass,
     id: JString,
@@ -337,7 +337,7 @@ fn stop_instance(env: &mut JNIEnv, id: &JString) -> Result<()> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_deleteInstance(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_deleteInstance(
     mut env: JNIEnv,
     _class: JClass,
     id: JString,
@@ -360,7 +360,7 @@ fn delete_instance(env: &mut JNIEnv, id: &JString) -> Result<()> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_pollLogs(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_pollLogs(
     mut env: JNIEnv,
     _class: JClass,
     id: JString,
@@ -383,7 +383,7 @@ fn poll_logs(env: &mut JNIEnv, id: &JString, max: jint) -> Result<jstring> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_detectBridge(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_detectBridge(
     mut env: JNIEnv,
     _class: JClass,
 ) -> jstring {
@@ -402,7 +402,7 @@ fn detect_bridge(env: &mut JNIEnv) -> Result<jstring> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_vibe_container_NativeBridge_bridgeSend(
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_bridgeSend(
     mut env: JNIEnv,
     _class: JClass,
     id: JString,

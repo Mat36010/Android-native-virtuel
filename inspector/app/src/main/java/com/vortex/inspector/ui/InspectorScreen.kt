@@ -259,7 +259,7 @@ private fun StatusCard(
                     value = state.targetPackage,
                     onValueChange = { viewModel.repository.setTarget(it) },
                     label = { Text("Package cible") },
-                    placeholder = { Text("com.vibe.container") },
+                    placeholder = { Text("com.vortex.droid") },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )

@@ -1,4 +1,4 @@
-package com.vibe.container.ui
+package com.vortex.droid.ui
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme

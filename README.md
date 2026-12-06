@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.2.2 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.2.3 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -78,12 +78,12 @@ vibe-container/
 │       ├── instance.rs             # InstanceConfig/Instance + InstanceStore (JSON)
 │       ├── mount.rs                # Répertoires isolés, binds proot, script root (unshare -m)
 │       ├── runtime.rs              # RuntimeManager : start/stop, profils CPU/GPU, logs
-│       └── ffi.rs                  # Pont JNI -> com.vibe.container.NativeBridge
+│       └── ffi.rs                  # Pont JNI -> com.vortex.droid.NativeBridge
 ├── app/                            # Interface Android (Kotlin + Compose)
 │   ├── build.gradle.kts            # Tâche cargo-ndk intégrée au build Gradle
 │   └── src/main/
 │       ├── AndroidManifest.xml
-│       └── java/com/vibe/container/
+│       └── java/com/vortex/droid/
 │           ├── NativeBridge.kt     # Déclarations external fun (JNI)
 │           ├── Models.kt           # Parsing JSON (org.json) des rapports/instances
 │           └── MainActivity.kt     # UI : matériel, instances, assistant, console logs
@@ -120,8 +120,8 @@ vibe-container/
 - **Logs temps réel** : stdout/stderr du processus capturés dans un ring buffer
   (1024 lignes), consommés par l'UI via `pollLogs` (rafraîchi toutes les 300 ms).
 - **Nouveau v1.1.2 — Mode sombre** : suit strictement le mode système ; design
-  extrait dans `app/src/main/java/com/vibe/container/ui/Color.kt`
-  (palettes claire/sombre) et `app/src/main/java/com/vibe/container/ui/Theme.kt`
+  extrait dans `app/src/main/java/com/vortex/droid/ui/Color.kt`
+  (palettes claire/sombre) et `app/src/main/java/com/vortex/droid/ui/Theme.kt`
   (thème + barre de statut adaptée).
 - **Nouveau v1.1.1 — Catalogue de téléchargement à 3 sources** :
   1. **Google AOSP** — images GSI officielles (page officielle ouverte depuis
@@ -173,6 +173,9 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
+- APK v1.2.3 (arm64-v8a, debug, Android 8.0+, paquet ) : [releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk)
+  SHA-256 :  —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK v1.2.2 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.2-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.2-arm64-v8a-debug.apk)
   SHA-256 : `70e6b4c342a6f93efebb82a666ccd55f3598aba4b6636119e0d6d07799bd93fd` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
@@ -197,7 +200,7 @@ L'interface applique la maquette « Les deux thèmes » :
   haute `#1E222E`, primaire `#D0BCFF`, conteneur primaire `#381E72`, bordures
   `#242936`.
 - Le thème **suit uniquement le système** (aucune bascule manuelle) ; palettes
-  dans `app/src/main/java/com/vibe/container/ui/Color.kt`, liaison Material 3
+  dans `app/src/main/java/com/vortex/droid/ui/Color.kt`, liaison Material 3
   dans `ui/Theme.kt`.
 - Structure en 3 onglets (barre de navigation Material 3) : **Accueil**
   (matériel détecté + instances), **ROMs & Kernels** (catalogue 3 sources,
@@ -208,6 +211,16 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.2.3
+
+- **Changement d'identifiant d'application** :  →
+  **** (namespace Gradle, , arborescence
+   et symboles JNI renommés
+  ). L'APK s'installe comme une
+  **nouvelle application** : les données d'une installation précédente
+  () ne sont pas migrées automatiquement.
+- Vortex Inspector : package cible d'exemple mis à jour ().
 
 ## Fonctionnement sur Pixel 7 (guide rapide)
 
@@ -317,7 +330,7 @@ l'assistant vers le rootfs de l'instance au premier démarrage.
 
 ## Nouveautés v1.1.10
 
-- **Diagnostic de démarrage** (`app/src/main/java/com/vibe/container/Diagnostics.kt`) :
+- **Diagnostic de démarrage** (`app/src/main/java/com/vortex/droid/Diagnostics.kt`) :
   un intercepteur de plantages est installé dès `Application.attachBaseContext`
   (`CrashRecorder`) — toute exception non attrapée, y compris pendant le
   lancement, écrit la stack trace dans `<filesDir>/logs/last-crash.txt` et

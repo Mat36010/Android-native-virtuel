@@ -1,4 +1,4 @@
-package com.vibe.container
+package com.vortex.droid
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -76,9 +76,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.vibe.container.ui.AppTheme
-import com.vibe.container.ui.StatusOk
-import com.vibe.container.ui.StatusOff
+import com.vortex.droid.ui.AppTheme
+import com.vortex.droid.ui.StatusOk
+import com.vortex.droid.ui.StatusOff
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
