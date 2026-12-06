@@ -2,7 +2,6 @@ ced6ad9810aab1ed8427eadb3f5f621aad1fdc7e91576f79da4fe0ab53980d25  VibeContainer-
 98e74f28d2057f7e1883474e08bb7f425cba94d4f6ff09eb4f791aed8d7bb96d  VibeContainer-v1.1.0-arm64-v8a-debug.apk
 253a5dd62c4e457e45f645eae0240dd590f4603ba057ae650ed49ec52456011e  VibeContainer-v1.1.10-arm64-v8a-debug.apk
 6cf3e148d64ad262a89857bc6154da6b00990642fe63f4c8fbf00ea262eed768  VibeContainer-v1.1.11-arm64-v8a-debug.apk
-902f04e3c0a629eea95c276a08cd71f8a2a960ec5982bccc7d210fd61ffc605f  VibeContainer-v1.1.12-arm64-v8a-debug.apk
 bcd1667715e5164e80eade96b0de960be0fa968d932fcf331e63c02caca93d97  VibeContainer-v1.1.1-arm64-v8a-debug.apk
 92528d25f6521223542d7fdeed4874a5a2ba347cb45c38589689af203b515782  VibeContainer-v1.1.2-arm64-v8a-debug.apk
 62a726290362857276afe20ee83f1046dc6082707076f8988e66a1a98b16bd97  VibeContainer-v1.1.3-arm64-v8a-debug.apk
@@ -12,4 +11,5 @@ dc292e5f28399be0962f795befd0fafefd6a60c9c29d62fe3f1554152a8c0797  VibeContainer-
 ddb0753a004b7129f9bdf9cb912bac5c233031cd6e39862d95341c9834336e76  VibeContainer-v1.1.7-arm64-v8a-debug.apk
 f2a86e7b7e59177c0a99925c667c74dc34ec35da603061d11ee6238d1343b8f3  VibeContainer-v1.1.8-arm64-v8a-debug.apk
 d19b30fc3a717dec2351e11e26a7c25afd881a9011ef3a28c56cceaedc056dce  VibeContainer-v1.1.9-arm64-v8a-debug.apk
+49fc89ad3d78869d4779d20831fbeec8c0b365c78a3280e27d5b2b27fa675797  VibeContainer-v1.2.0-arm64-v8a-debug.apk
 39576269b25af7b726458b92e506384b19e87015dc02327ed2f2af9546909784  VortexInspector-v1.0.2-debug.apk

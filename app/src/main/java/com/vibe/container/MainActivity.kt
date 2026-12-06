@@ -1,5 +1,8 @@
 package com.vibe.container
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -155,20 +158,28 @@ fun HomeRoot() {
     var crashReport by remember {
         mutableStateOf(runCatching { CrashRecorder.pendingReport(context) }.getOrNull())
     }
+    if (crashReport != null) {
+        runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText("vortexdroid-crash", crashReport))
+            BootLog.record("rapport de crash copie automatiquement dans le presse-papiers")
+        }
+    }
     AppTheme(darkTheme = darkMode) {
         HomeScreen(
             darkMode = darkMode,
             onToggleTheme = { darkMode = !darkMode },
         )
-    }
-    crashReport?.let { report ->
-        CrashReportDialog(
-            report = report,
-            onDismiss = {
-                CrashRecorder.clear(context)
-                crashReport = null
-            },
-        )
+        crashReport?.let { report ->
+            CrashReportDialog(
+                report = report,
+                alreadyCopied = true,
+                onDismiss = {
+                    CrashRecorder.clear(context)
+                    crashReport = null
+                },
+            )
+        }
     }
 }
 
@@ -178,7 +189,7 @@ fun HomeRoot() {
  * consultables a nouveau dans l'onglet Console (bouton Diagnostic).
  */
 @Composable
-fun CrashReportDialog(report: String, onDismiss: () -> Unit) {
+fun CrashReportDialog(report: String, alreadyCopied: Boolean, onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -191,8 +202,13 @@ fun CrashReportDialog(report: String, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "L'application a été relancée après un plantage. " +
-                        "Stack trace et événements de démarrage :",
+                    if (alreadyCopied) {
+                        "Le rapport complet est déjà copié dans le presse-papiers — " +
+                            "colle-le tel quel pour le signaler."
+                    } else {
+                        "L'application a été relancée après un plantage. " +
+                            "Stack trace et événements de démarrage :"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
@@ -2029,6 +2045,22 @@ fun VersionNotesDialog(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text(
+                    "v1.2.0",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Reconstruction depuis la base v1.1.6 : les fonctions " +
+                        "1.1.7 \u2192 1.1.12 (assistant d\u00e9filant, SHA-256 auto, " +
+                        "dossiers partag\u00e9s, diagnostic, hooks cycle de vie) ont " +
+                        "\u00e9t\u00e9 r\u00e9int\u00e9gr\u00e9es et v\u00e9rifi\u00e9es \u00e9tape par " +
+                        "\u00e9tape.\n" +
+                        "\u2022 Rapport de crash copi\u00e9 automatiquement dans le " +
+                        "presse-papiers au relancement : colle-le tel quel pour le " +
+                        "signaler.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "v1.1.12",
                     style = MaterialTheme.typography.titleSmall,
