@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.1.9 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.1.10 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -115,8 +115,8 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.9 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.9-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.9-arm64-v8a-debug.apk)
-  SHA-256 : `d19b30fc3a717dec2351e11e26a7c25afd881a9011ef3a28c56cceaedc056dce` —
+- APK v1.1.10 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.10-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.10-arm64-v8a-debug.apk)
+  SHA-256 : `253a5dd62c4e457e45f645eae0240dd590f4603ba057ae650ed49ec52456011e` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
@@ -142,6 +142,24 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.1.10
+
+- **Diagnostic de démarrage** (`app/src/main/java/com/vibe/container/Diagnostics.kt`) :
+  un intercepteur de plantages est installé dès `Application.attachBaseContext`
+  (`CrashRecorder`) — toute exception non attrapée, y compris pendant le
+  lancement, écrit la stack trace dans `<filesDir>/logs/last-crash.txt` et
+  journalise les 6 premières frames dans le buffer.
+- **Buffer mémoire `BootLog`** : alimenté avant toute UI
+  (`attachBaseContext`, `Application.onCreate`, `MainActivity.onCreate`,
+  chargement JNI/setDataDir) ; `snapshot()` sert l'écran de diagnostic sans
+  latence. Au lancement suivant, la modale « Diagnostic — erreur au
+  démarrage » s'ouvre immédiatement avec la stack trace + le buffer
+  (boutons Copier / Effacer et continuer).
+- **Persistance & accès continu** : `boot.log` (plafonné à 256 Ko) conserve
+  les événements ; l'onglet **Console** expose un bouton **Diagnostic** qui
+  affiche les logs de démarrage (fichier persisté, repli buffer mémoire)
+  même après la fermeture de l'écran d'erreur ou un redémarrage.
 
 ## Nouveautés v1.1.9
 

@@ -92,18 +92,33 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 }
 
 class ContainerApp : android.app.Application() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        BootLog.init(this)
+        CrashRecorder.install(this)
+        BootLog.record("intercepteur de plantages installé")
+    }
+
     override fun onCreate() {
         super.onCreate()
-        NativeBridge.setDataDir(filesDir.absolutePath)
+        BootLog.record("Application.onCreate")
+        runCatching {
+            NativeBridge.setDataDir(filesDir.absolutePath)
+            BootLog.record("NativeBridge.setDataDir OK (${filesDir.absolutePath})")
+        }.onFailure {
+            BootLog.record("ERREUR NativeBridge.setDataDir: ${it.message ?: it.javaClass.simpleName}")
+        }
     }
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        BootLog.record("MainActivity.onCreate")
         super.onCreate(savedInstanceState)
         setContent {
             HomeRoot()
         }
+        BootLog.record("HomeRoot composé")
     }
 }
 
@@ -111,12 +126,78 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HomeRoot() {
     var darkMode by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    var crashReport by remember {
+        mutableStateOf(runCatching { CrashRecorder.pendingReport(context) }.getOrNull())
+    }
     AppTheme(darkTheme = darkMode) {
         HomeScreen(
             darkMode = darkMode,
             onToggleTheme = { darkMode = !darkMode },
         )
     }
+    crashReport?.let { report ->
+        CrashReportDialog(
+            report = report,
+            onDismiss = {
+                CrashRecorder.clear(context)
+                crashReport = null
+            },
+        )
+    }
+}
+
+/**
+ * Vue de diagnostic ouverte immediatement au lancement si un plantage a ete
+ * intercepte : stack trace persistee + buffer de demarrage (BootLog),
+ * consultables a nouveau dans l'onglet Console (bouton Diagnostic).
+ */
+@Composable
+fun CrashReportDialog(report: String, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Diagnostic — erreur au démarrage") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "L'application a été relancée après un plantage. " +
+                        "Stack trace et événements de démarrage :",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    report,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Text(
+                    "Buffer de démarrage :",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    BootLog.snapshot().joinToString("\n"),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString(report))
+            }) { Text("Copier") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Effacer et continuer") }
+        },
+    )
 }
 
 @Composable
@@ -1627,6 +1708,7 @@ fun ConsoleTab(
 ) {
     val lines = remember { mutableStateListOf<String>() }
     val clipboard = LocalClipboardManager.current
+    var showDiagnostics by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedId) {
         lines.clear()
@@ -1671,7 +1753,7 @@ fun ConsoleTab(
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                enabled = lines.isNotEmpty(),
+                enabled = lines.isNotEmpty() && !showDiagnostics,
                 onClick = {
                     clipboard.setText(AnnotatedString(lines.joinToString("\n")))
                 },
@@ -1684,6 +1766,60 @@ fun ConsoleTab(
                 Spacer(Modifier.width(4.dp))
                 Text("Copier")
             }
+            TextButton(
+                onClick = { showDiagnostics = !showDiagnostics },
+            ) { Text(if (showDiagnostics) "Instances" else "Diagnostic") }
+        }
+
+        if (showDiagnostics) {
+            val diagLines = remember(showDiagnostics) {
+                val persisted = BootLog.readPersisted()
+                if (persisted.isEmpty()) BootLog.snapshot() else persisted
+            }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                shape = AppCardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                if (diagLines.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Aucun événement de démarrage enregistré.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(diagLines.size) { index ->
+                            Text(
+                                diagLines[index],
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (diagLines[index].contains("CRASH") ||
+                                    diagLines[index].contains("ERREUR")
+                                ) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            return@Column
         }
 
         if (instances.isEmpty()) {
@@ -1854,6 +1990,18 @@ fun VersionNotesDialog(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text(
+                    "v1.1.10",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Diagnostic de d\u00e9marrage : intercepteur de plantages " +
+                        "(stack trace persist\u00e9e), buffer m\u00e9moire des \u00e9v\u00e9nements " +
+                        "de lancement affich\u00e9 instantan\u00e9ment apr\u00e8s un crash, " +
+                        "consultable en continu via Console \u2192 Diagnostic.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "v1.1.9",
                     style = MaterialTheme.typography.titleSmall,
