@@ -132,7 +132,7 @@ class LogRepository(
         }
         if (s.targetPackage.isBlank()) {
             _state.value = s.copy(
-                statusMessage = "Saisis d'abord le package cible (ex: com.vibe.container)."
+                statusMessage = "Saisis d'abord le package cible (ex: com.vortex.droid)."
             )
             return
         }

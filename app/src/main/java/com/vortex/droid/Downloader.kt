@@ -1,6 +1,8 @@
-package com.vibe.container
+package com.vortex.droid
 
 import org.json.JSONArray
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -12,10 +14,32 @@ data class RomSource(
     val url: String,
 )
 
+/** Version prédéfinie du catalogue : libellé affiché, URL directe (ou
+ *  gabarit contenant des champs <appareil>/<date>) et empreinte SHA-256
+ *  officielle (vide = vérification manuelle optionnelle). */
+data class RomRelease(
+    val label: String,
+    val url: String,
+    val sha256: String,
+    val page: String,
+)
+
 data class DownloadResult(
     val file: File,
     val sha256: String,
 )
+
+/** Etat UI d'un telechargement (ou import) de fichier. */
+sealed interface DownloadState {
+    data object Idle : DownloadState
+    data class Downloading(
+        val progress: Float,
+        val bytesDone: Long,
+        val bytesTotal: Long,
+    ) : DownloadState
+    data class Success(val file: File, val sha256: String) : DownloadState
+    data class Error(val message: String) : DownloadState
+}
 
 /** Destination de téléchargement/import : ROMs (rootfs/images) ou kernels. */
 enum class DownloadKind(val dirName: String) {
@@ -32,135 +56,67 @@ object RomCatalog {
     const val AOSP_TEMPLATE = "https://dl.google.com/developers/android/<release>/images/gsi/<fichier>.zip"
     const val LINEAGE_PAGE = "https://download.lineageos.org"
     const val LINEAGE_TEMPLATE = "https://mirror.lineageos.org/full/<appareil>/<fichier>.zip"
+
+    /** Version d'Android (15 QPR2) : GSI GMS (Play Store intégré). */
+    const val AOSP_15_QPR2_GMS_URL =
+        "https://dl.google.com/developers/android/vic/images/gsi/gsi_gms_arm64-exp-BP11.241210.004-12926906-3af5521f.zip"
+    const val AOSP_15_QPR2_GMS_SHA =
+        "3af5521f160537f88d2d5fab33e119eb4c32f8185ef788e7fffc1fa0e3713ec9"
+
+    /** Version d'Android (15 QPR2) : GSI AOSP pur. */
+    const val AOSP_15_QPR2_URL =
+        "https://dl.google.com/developers/android/vic/images/gsi/aosp_arm64-exp-BP11.241210.004-12926906-ac28fd4c.zip"
+    const val AOSP_15_QPR2_SHA =
+        "ac28fd4c189d1521c56b542a6391190f55d7059d8ebbc98d0eb817b058c76137"
+
+    /** Version d'Android 16 (baklava) : GSI GMS (Play Store intégré). */
+    const val AOSP_16_GMS_URL =
+        "https://dl.google.com/developers/android/baklava/images/gsi/gsi_gms_arm64-exp-BP2A.250605.031.A3-13578795-38e52cb0.zip"
+    const val AOSP_16_GMS_SHA =
+        "38e52cb0a3331a5ee0c653a4da2401ce74598a955acbd00aa85b6326036154c5"
+
+    /** Version d'Android 16 (baklava) : GSI AOSP pur. */
+    const val AOSP_16_URL =
+        "https://dl.google.com/developers/android/baklava/images/gsi/aosp_arm64-exp-BP2A.250605.031.A3-13578795-82277143.zip"
+    const val AOSP_16_SHA =
+        "8227714351abe504eb27920d0e95c1b672722d2b7c9c9610dad2aee768624add"
+
+    /** Version d'Android 17 QPR3 (bêta) : GSI GMS. */
+    const val AOSP_17_QPR3_GMS_URL =
+        "https://dl.google.com/developers/android/cinnamonbun/images/gsi/gsi_gms_arm64-exp-DP11.261109.008-17035420-b08ce6a3.zip"
+    const val AOSP_17_QPR3_GMS_SHA =
+        "b08ce6a3fd9ff0285f4d0cd59777bb211336d80be243ef284f94d6b5be5bcfa8"
+
+    /** Version d'Android 17 QPR3 (bêta) : GSI AOSP pur. */
+    const val AOSP_17_QPR3_URL =
+        "https://dl.google.com/developers/android/cinnamonbun/images/gsi/aosp_arm64-exp-DP11.261109.008-17035420-a06d64a4.zip"
+    const val AOSP_17_QPR3_SHA =
+        "a06d64a4e534c4d73c8efeeb06e03d90dfbbde991fc26ec9fb429c88da44a7b9"
+
+    /** Gabarits LineageOS : les builds étant propres à chaque appareil,
+     *  l'URL contient les champs <appareil> et <date> à remplacer. */
+    const val LINEAGE_22_1_TEMPLATE =
+        "https://mirror.lineageos.org/full/<appareil>/lineage-22.1-<date>-signed.zip"
+    const val LINEAGE_21_TEMPLATE =
+        "https://mirror.lineageos.org/full/<appareil>/lineage-21.0-<date>-signed.zip"
+
+    /** Versions AOSP prédéfinies (URL directe + SHA-256 officiel). */
+    val AOSP_RELEASES: List<RomRelease> = listOf(
+        RomRelease("Android 15 QPR2 (GMS)", AOSP_15_QPR2_GMS_URL, AOSP_15_QPR2_GMS_SHA, AOSP_PAGE),
+        RomRelease("Android 15 QPR2", AOSP_15_QPR2_URL, AOSP_15_QPR2_SHA, AOSP_PAGE),
+        RomRelease("Android 16 (GMS)", AOSP_16_GMS_URL, AOSP_16_GMS_SHA, AOSP_PAGE),
+        RomRelease("Android 16", AOSP_16_URL, AOSP_16_SHA, AOSP_PAGE),
+        RomRelease("Android 17 QPR3 bêta (GMS)", AOSP_17_QPR3_GMS_URL, AOSP_17_QPR3_GMS_SHA, AOSP_PAGE),
+        RomRelease("Android 17 QPR3 bêta", AOSP_17_QPR3_URL, AOSP_17_QPR3_SHA, AOSP_PAGE),
+    )
+
+    /** Versions LineageOS prédéfinies (gabarits par appareil). */
+    val LINEAGE_RELEASES: List<RomRelease> = listOf(
+        RomRelease("LineageOS 22.1", LINEAGE_22_1_TEMPLATE, "", LINEAGE_PAGE),
+        RomRelease("LineageOS 21.0", LINEAGE_21_TEMPLATE, "", LINEAGE_PAGE),
+    )
 }
 
-/** SHA-256 officiel r\u00e9cup\u00e9r\u00e9 automatiquement pour une URL de t\u00e9l\u00e9chargement. */
-data class AutoSha256(
-    val sha256: String,
-    val origin: String,
-)
-
-/**
- * R\u00e9solution automatique du SHA-256 officiel d'un fichier \u00e0 t\u00e9l\u00e9charger :
- * - Images GSI Google (`dl.google.com/developers/android`) : le SHA-256 est
- *   publi\u00e9 sur la page officielle des GSI releases et le nom de fichier GSI
- *   contient les 8 premiers caract\u00e8res hexad\u00e9cimaux de son empreinte, ce qui
- *   permet une correspondance fiable (GMS / non-GMS d\u00e9partag\u00e9s par le nom).
- * - LineageOS (`mirror.*.lineageos.org/full/<appareil>/<fichier>`) : l'API
- *   publique v2 expose `filename` + `sha256` par appareil.
- * - Repli g\u00e9n\u00e9rique : fichiers voisins `<url>.sha256` / `<url>.sha256sum`.
- * Toute erreur r\u00e9seau ou de parsing renvoie null (saisie manuelle possible).
- */
-object ShaResolver {
-
-    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 13) VortexDroid"
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 15_000
-
-    private val HEX_64 = Regex("[0-9a-fA-F]{64}")
-    private val GSI_FRAGMENT = Regex("-([0-9a-f]{8})\\.zip$")
-    private val FULL_DEVICE = Regex("/full/([^/]+)/")
-
-    fun resolve(url: String): AutoSha256? {
-        val target = url.trim()
-        if (target.isBlank()) return null
-        return when {
-            target.contains("dl.google.com/developers/android") -> fromAospGsiPage(target)
-            target.contains("lineageos.org") -> fromLineageApi(target) ?: fromSidecar(target)
-            else -> fromSidecar(target)
-        }
-    }
-
-    private fun fromAospGsiPage(url: String): AutoSha256? {
-        val fragment = GSI_FRAGMENT.find(url)?.groupValues?.get(1)?.lowercase() ?: return null
-        val page = httpGet(RomCatalog.AOSP_PAGE) ?: return null
-        val wantGms = url.substringAfterLast('/').contains("gms", ignoreCase = true)
-        val sha = pickChecksum(page, fragment, wantGms) ?: return null
-        return AutoSha256(sha, "page GSI officielle Google")
-    }
-
-    private fun pickChecksum(page: String, fragment: String, wantGms: Boolean): String? {
-        val lower = page.lowercase()
-        val candidates = HEX_64.findAll(lower)
-            .map { it.value }
-            .filter { it.startsWith(fragment) }
-            .distinct()
-            .toList()
-        if (candidates.isEmpty()) return null
-        if (candidates.size == 1) return candidates[0]
-        return candidates.firstOrNull { sha ->
-            val idx = lower.indexOf(sha)
-            if (idx < 0) {
-                false
-            } else {
-                val context = lower.substring(0.coerceAtLeast(idx - 300), idx)
-                context.contains("gms") == wantGms
-            }
-        } ?: candidates.first()
-    }
-
-    private fun fromLineageApi(url: String): AutoSha256? {
-        val fileName = url.substringAfterLast('/').substringBefore('?')
-        if (fileName.isBlank() || !fileName.contains('.')) return null
-        val device = FULL_DEVICE.find(url)?.groupValues?.get(1) ?: return null
-        val body = httpGet(
-            "https://download.lineageos.org/api/v2/devices/$device/builds",
-        ) ?: return null
-        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        val array = when {
-            json.has("response") -> json.optJSONArray("response")
-            json.optJSONObject("data")?.has("response") == true ->
-                json.optJSONObject("data")!!.optJSONArray("response")
-            else -> null
-        } ?: return null
-        var latest: String? = null
-        for (i in 0 until array.length()) {
-            val entry = array.optJSONObject(i) ?: continue
-            val sha = entry.optString("sha256", "").lowercase()
-            if (!Regex("^[0-9a-f]{64}$").matches(sha)) continue
-            if (entry.optString("filename", "").equals(fileName, ignoreCase = true)) {
-                return AutoSha256(sha, "API LineageOS ($device)")
-            }
-            if (latest == null) latest = sha
-        }
-        return latest?.let { AutoSha256(it, "API LineageOS ($device, dernier build)") }
-    }
-
-    private fun fromSidecar(url: String): AutoSha256? {
-        val name = url.substringAfterLast('/').substringBefore('?')
-        for (suffix in listOf(".sha256", ".sha256sum", ".SHA256SUM")) {
-            val body = httpGet(url + suffix) ?: continue
-            val lines = body.lines().filter { it.isNotBlank() }
-            val matching = lines.filter { it.contains(name, ignoreCase = true) }
-            for (line in if (matching.isNotEmpty()) matching else lines) {
-                val match = HEX_64.find(line) ?: continue
-                return AutoSha256(match.value.lowercase(), "fichier ${suffix.removePrefix(".")}")
-            }
-        }
-        return null
-    }
-
-    private fun httpGet(url: String): String? {
-        return runCatching {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = URL(url).openConnection() as HttpURLConnection
-                connection.connectTimeout = CONNECT_TIMEOUT_MS
-                connection.readTimeout = READ_TIMEOUT_MS
-                connection.instanceFollowRedirects = true
-                connection.setRequestProperty("User-Agent", USER_AGENT)
-                connection.setRequestProperty("Accept", "*/*")
-                if (connection.responseCode !in 200..299) {
-                    null
-                } else {
-                    connection.inputStream.bufferedReader().use { it.readText() }
-                }
-            } finally {
-                connection?.disconnect()
-            }
-        }.getOrNull()
-    }
-}
 
 /**
  * Gestionnaire de téléchargement de ROMs / images kernel.
@@ -244,7 +200,7 @@ object Downloader {
     }
 
     /** Télécharge puis, si [expectedSha256] est fourni, vérifie l'intégrité. */
-    fun downloadAndVerify(
+    suspend fun downloadAndVerify(
         url: String,
         filesDir: File,
         kind: DownloadKind,
@@ -263,7 +219,7 @@ object Downloader {
         return result
     }
 
-    fun download(
+    suspend fun download(
         url: String,
         filesDir: File,
         kind: DownloadKind,
@@ -279,14 +235,46 @@ object Downloader {
         val name = (fileName ?: cleanUrl.substringAfterLast('/').substringBefore('?'))
             .ifBlank { "rom-${System.currentTimeMillis()}" }
         val tmp = File(dir, "$name.part")
-        val conn = URL(cleanUrl).openConnection() as HttpURLConnection
+        var currentUrl = cleanUrl
+        var conn = URL(cleanUrl).openConnection() as HttpURLConnection
         try {
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 60_000
-            conn.instanceFollowRedirects = true
-            conn.connect()
+            var redirects = 0
+            while (true) {
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 60_000
+                conn.instanceFollowRedirects = false
+                try {
+                    conn.connect()
+                } catch (e: java.net.SocketException) {
+                    throw java.io.IOException(
+                        "Connexion impossible (permission INTERNET manquante ou reseau bloqu\u00e9) : ${e.message}",
+                        e,
+                    )
+                } catch (e: java.net.UnknownHostException) {
+                    throw java.io.IOException("H\u00f4te inconnu : ${conn.url.host}", e)
+                } catch (e: java.net.SocketTimeoutException) {
+                    throw java.io.IOException("D\u00e9lai d\u00e9pass\u00e9 : ${conn.url.host}", e)
+                }
+                if (conn.responseCode in 300..399) {
+                    val location = conn.getHeaderField("Location")
+                    if (location.isNullOrBlank() || redirects >= 5) {
+                        throw java.io.IOException(
+                            "Redirection invalide (HTTP ${conn.responseCode}) : ${conn.url.host}",
+                        )
+                    }
+                    val next = URL(URL(currentUrl), location).toString()
+                    conn.disconnect()
+                    currentUrl = next
+                    conn = URL(next).openConnection() as HttpURLConnection
+                    redirects++
+                    continue
+                }
+                break
+            }
             if (conn.responseCode !in 200..299) {
-                throw java.io.IOException("HTTP ${conn.responseCode} pour $cleanUrl")
+                throw java.io.IOException(
+                    "HTTP ${conn.responseCode} (${conn.responseMessage}) : ${conn.url.host}",
+                )
             }
             val total = conn.contentLengthLong
             val digest = MessageDigest.getInstance("SHA-256")
@@ -295,6 +283,7 @@ object Downloader {
                 tmp.outputStream().use { out ->
                     val buffer = ByteArray(1 shl 16)
                     while (true) {
+                        coroutineContext.ensureActive()
                         val read = input.read(buffer)
                         if (read < 0) break
                         out.write(buffer, 0, read)

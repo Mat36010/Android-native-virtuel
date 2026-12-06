@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::archive;
 use crate::bridge;
 use crate::config;
 use crate::error::{CoreError, Result};
@@ -17,6 +18,7 @@ use crate::hw::cpu::SocVendor;
 use crate::hw::HardwareReport;
 use crate::instance::{Backend, HwProfile, Instance, RootImpl, RootMode};
 use crate::mount;
+use crate::rootauto;
 
 struct RunningInstance {
     child: Child,
@@ -52,20 +54,31 @@ impl RuntimeManager {
         }
         let instance_root = mount::prepare_instance_dirs(data_dir, &id)?;
         let rootfs = instance_root.join(config::ROOTFS_DIR_NAME);
-        if !rootfs.is_dir() {
-            return Err(CoreError::NotFound(format!(
-                "rootfs introuvable dans {} (extrayez d'abord l'image/ROM)",
-                rootfs.display()
-            )));
-        }
-
         let mut warnings = Vec::new();
+        ensure_rootfs(instance, &rootfs, &mut warnings)?;
+        let shell = guest_shell(&rootfs)?;
+        let auto = rootauto::prepare(
+            instance,
+            &instance_root,
+            root_available(),
+            mount::find_proot().is_some(),
+        );
+        warnings.push(format!(
+            "[rootauto] étape: {}, stratégie: {}",
+            auto.step.as_str(),
+            auto.strategy
+                .map(|s| serde_json::to_string(&s).unwrap_or_default())
+                .unwrap_or_else(|| "aucune".to_string()),
+        ));
+        if let Some(m) = &auto.message {
+            warnings.push(format!("[rootauto] {}", m));
+        }
         if instance.config.root_mode == RootMode::Kernel {
             log_kernel_support(&instance.config, &instance_root, &mut warnings);
         }
         let _bridge_selection = bridge::log_instance_bridge(&instance.config, &mut warnings);
         mount::log_shared_folders(&instance.config, &mut warnings);
-        let mut command = build_command(instance, &instance_root)?;
+        let mut command = build_command(instance, &instance_root, &shell, &auto)?;
         apply_gpu_env(&mut command, instance.config.hw_profile, hw, &mut warnings);
         command
             .stdout(Stdio::piped())
@@ -355,41 +368,114 @@ fn log_kernel_support(cfg: &crate::instance::InstanceConfig, instance_root: &Pat
     }
 }
 
-fn build_command(instance: &Instance, instance_root: &Path) -> Result<Command> {
-    match instance.config.root_mode {
-        RootMode::NonRoot => {
-            let proot = mount::find_proot().ok_or_else(|| {
-                CoreError::Unsupported(
-                    "aucun binaire proot trouvé; installez-le dans /data/local/tmp/proot \
-                     pour le mode sans root"
-                        .to_string(),
-                )
-            })?;
-            let args = mount::build_proot_args(instance_root, &instance.config)?;
-            let mut command = Command::new(proot);
-            for arg in args {
-                command.arg(arg);
-            }
-            command.arg("/system/bin/sh");
-            Ok(command)
-        }
-        RootMode::Root | RootMode::Kernel => {
-            if !root_available() {
-                return Err(CoreError::Unsupported(
-                    "root (su) indisponible sur cet appareil; mode kernel impossible sans repli sûr"
-                        .to_string(),
-                ));
-            }
-            let script = mount::build_root_script(instance_root, &instance.config)?;
-            let script_path = instance_root.join("run.sh");
-            std::fs::write(&script_path, script)?;
-            let mut command = Command::new("su");
-            command
-                .args(["-mm", "-c"])
-                .arg(format!("sh '{}'", script_path.display()));
-            Ok(command)
-        }
+/// Garantit un rootfs non vide : si le répertoire est vide, extrait
+/// l'archive sélectionnée dans la configuration (`image_path`, `.tar.gz` /
+/// `.tgz` / `.tar`). Aucun montage ni altération de l'hôte.
+fn ensure_rootfs(
+    instance: &Instance,
+    rootfs: &Path,
+    warnings: &mut Vec<String>,
+) -> Result<()> {
+    if std::fs::read_dir(rootfs)
+        .map(|mut rd| rd.next().is_some())
+        .unwrap_or(false)
+    {
+        return Ok(());
     }
+    let image = instance.config.image_path.trim();
+    if image.is_empty() {
+        return Err(CoreError::NotFound(
+            "rootfs vide et aucune image sélectionnée : choisissez une archive \
+             rootfs (.tar.gz/.tgz/.tar) dans l'assistant de création"
+                .to_string(),
+        ));
+    }
+    let src = PathBuf::from(image);
+    if !src.is_file() {
+        return Err(CoreError::NotFound(format!(
+            "image introuvable: {} (elle a peut-être été supprimée; \
+             re-téléchargez-la ou re-importez-la)",
+            src.display()
+        )));
+    }
+    warnings.push(format!(
+        "[core] extraction du rootfs depuis {} (une seule fois, peut prendre \
+         quelques minutes selon la taille de l'archive)...",
+        src.display()
+    ));
+    archive::extract_rootfs(&src, rootfs, warnings)?;
+    warnings.push("[core] extraction du rootfs terminée".to_string());
+    Ok(())
+}
+
+/// Shell à lancer dans l'invité : `/bin/sh` pour un rootfs Linux, sinon
+/// `/system/bin/sh` pour un rootfs Android. Erreur claire si aucun.
+fn guest_shell(rootfs: &Path) -> Result<String> {
+    if rootfs.join("bin/sh").is_file() {
+        return Ok("/bin/sh".to_string());
+    }
+    if rootfs.join("system/bin/sh").is_file() {
+        return Ok("/system/bin/sh".to_string());
+    }
+    Err(CoreError::NotFound(
+        "aucun shell dans le rootfs (ni /bin/sh, ni /system/bin/sh); \
+         l'archive sélectionnée n'est pas un rootfs exploitable"
+            .to_string(),
+    ))
+}
+
+fn build_command(
+    instance: &Instance,
+    instance_root: &Path,
+    shell: &str,
+    auto: &rootauto::Status,
+) -> Result<Command> {
+    match instance.config.root_mode {
+        RootMode::NonRoot => proot_command(instance, instance_root, shell),
+        RootMode::Root | RootMode::Kernel => match auto.strategy {
+            Some(rootauto::Strategy::SuChroot) | Some(rootauto::Strategy::KernelImage) => {
+                if !root_available() {
+                    return Err(CoreError::Unsupported(
+                        "root (su) devenu indisponible entre la préparation et le démarrage"
+                            .to_string(),
+                    ));
+                }
+                let script = mount::build_root_script(instance_root, &instance.config, shell)?;
+                let script_path = instance_root.join("run.sh");
+                std::fs::write(&script_path, script)?;
+                let mut command = Command::new("su");
+                command
+                    .args(["-mm", "-c"])
+                    .arg(format!("sh '{}'", script_path.display()));
+                Ok(command)
+            }
+            Some(rootauto::Strategy::ProotFallback) => proot_command(instance, instance_root, shell),
+            _ => Err(CoreError::Unsupported(
+                "root indisponible et proot absent : démarrage impossible \
+                 (voir le statut rootauto et les logs [rootauto] pour la raison)"
+                    .to_string(),
+            )),
+        },
+    }
+}
+
+/// Commande proot (mode sans root et repli ProotFallback).
+fn proot_command(instance: &Instance, instance_root: &Path, shell: &str) -> Result<Command> {
+    let proot = mount::find_proot().ok_or_else(|| {
+        CoreError::Unsupported(
+            "binaire proot introuvable (/data/local/tmp/proot); sans root, \
+             installez-le une fois depuis un ordinateur : `adb push proot-arm64 \
+             /data/local/tmp/proot` puis `adb shell chmod 755 /data/local/tmp/proot`"
+                .to_string(),
+        )
+    })?;
+    let args = mount::build_proot_args(instance_root, &instance.config)?;
+    let mut command = Command::new(proot);
+    for arg in args {
+        command.arg(arg);
+    }
+    command.arg(shell);
+    Ok(command)
 }
 
 /// Cœurs CPU à utiliser selon le profil demandé. `Auto` et `Generic`

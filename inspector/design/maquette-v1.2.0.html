@@ -103,7 +103,7 @@
                     </div>
                     <div class="flex items-center gap-2">
                         <div class="relative flex-1">
-                            <input id="target-package-input" type="text" value="com.vibe.container" oninput="onPackageInputChange()" placeholder="ex: com.vibe.container" class="w-full bg-bgMain border border-borderSubtle focus:border-accentPurple rounded-2xl px-3.5 py-2.5 text-xs font-mono text-white placeholder-slate-500 focus:outline-none transition">
+                            <input id="target-package-input" type="text" value="com.vortex.droid" oninput="onPackageInputChange()" placeholder="ex: com.vortex.droid" class="w-full bg-bgMain border border-borderSubtle focus:border-accentPurple rounded-2xl px-3.5 py-2.5 text-xs font-mono text-white placeholder-slate-500 focus:outline-none transition">
                         </div>
                         <button onclick="openPackageModal()" class="px-3.5 py-2.5 rounded-2xl bg-bgMain hover:bg-cardHover border border-borderSubtle text-accentPurple font-semibold text-xs flex items-center gap-1.5 transition active:scale-95 shrink-0">
                             <i data-lucide="list-filter" class="w-3.5 h-3.5"></i>
@@ -163,7 +163,7 @@
                     <div class="flex items-start justify-between gap-2">
                         <div>
                             <h2 class="text-base font-bold text-white">Diagnostic intelligent</h2>
-                            <p class="text-xs text-slate-400 mt-0.5">Analyse heuristique des logs capturés pour <span class="font-mono text-accentBlue" id="diag-pkg-name">com.vibe.container</span></p>
+                            <p class="text-xs text-slate-400 mt-0.5">Analyse heuristique des logs capturés pour <span class="font-mono text-accentBlue" id="diag-pkg-name">com.vortex.droid</span></p>
                         </div>
                         <span id="diag-badge" class="px-2.5 py-1 rounded-xl bg-statusRed/15 text-statusRed border border-statusRed/30 text-[10px] font-mono font-semibold shrink-0">3 anomalies</span>
                     </div>
@@ -211,10 +211,10 @@ let sheveryStates = [
 let sheveryIndex = 0;
 
 const DEMO_LOGS = [
-    { t: '01-01 13:30:01.002', p: '11203', pid: 11203, l: 'I', tag: 'ActivityTaskManager', msg: 'Displayed com.vibe.container/.MainActivity for user 0' },
+    { t: '01-01 13:30:01.002', p: '11203', pid: 11203, l: 'I', tag: 'ActivityTaskManager', msg: 'Displayed com.vortex.droid/.MainActivity for user 0' },
     { t: '01-01 13:30:01.120', p: '11203', pid: 11203, l: 'D', tag: 'libcore_rust', msg: 'init_surface: surface acquise (api=vulkan)' },
     { t: '01-01 13:30:01.480', p: '11203', pid: 11203, l: 'W', tag: 'InputDispatcher', msg: 'Untrusted touch event due to occlusion from window' },
-    { t: '01-01 13:30:02.010', p: '1094', pid: 1094, l: 'W', tag: 'ActivityManager', msg: 'Killing 11203:com.vibe.container/u0a448 (adj 900): crash' },
+    { t: '01-01 13:30:02.010', p: '1094', pid: 1094, l: 'W', tag: 'ActivityManager', msg: 'Killing 11203:com.vortex.droid/u0a448 (adj 900): crash' },
     { t: '01-01 13:30:02.110', p: '11203', pid: 11203, l: 'E', tag: 'AndroidRuntime', msg: 'FATAL EXCEPTION: main — at core_rust::runtime::init_surface (libcore_rust.so+0x4a12c)' },
     { t: '01-01 13:30:02.300', p: '1094', pid: 1094, l: 'I', tag: 'BootReceiver', msg: 'service shevery ping ok (binder)' }
 ];
@@ -313,8 +313,8 @@ const FINDINGS = [
     {
         severity: 'Alerte Critique • OOM / Crash', color: '#F87171', icon: 'flame',
         title: 'Kill Process (adj 900) après démarrage',
-        description: 'Le processus <code class="font-mono text-accentBlue">com.vibe.container</code> (PID 11203) est basculé en arrière-plan (<code class="font-mono text-statusAmber">adj 900</code>) immédiatement après l\'initialisation de <code class="font-mono text-accentPurple">libcore_rust.so</code>, provoquant une terminaison forcée par <code class="font-mono">ActivityManager</code>.',
-        evidence: ['ActivityManager: Killing 11203:com.vibe.container/u0a448 (adj 900): crash', 'InputConsumerNoResampling: Application Error: 1 unfinished event', 'at core_rust::runtime::init_surface (libcore_rust.so+0x4a12c)'],
+        description: 'Le processus <code class="font-mono text-accentBlue">com.vortex.droid</code> (PID 11203) est basculé en arrière-plan (<code class="font-mono text-statusAmber">adj 900</code>) immédiatement après l\'initialisation de <code class="font-mono text-accentPurple">libcore_rust.so</code>, provoquant une terminaison forcée par <code class="font-mono">ActivityManager</code>.',
+        evidence: ['ActivityManager: Killing 11203:com.vortex.droid/u0a448 (adj 900): crash', 'InputConsumerNoResampling: Application Error: 1 unfinished event', 'at core_rust::runtime::init_surface (libcore_rust.so+0x4a12c)'],
         patch: 'Lancer la capture avant la cible, démarrer l\'instance en avant-plan (foreground service), exclure le package de l\'optimisation de batterie et vérifier la mémoire disponible (lmkd).'
     },
     {

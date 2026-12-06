@@ -437,7 +437,7 @@ private fun CaptureCard(
                 value = state.targetPackage,
                 onValueChange = { viewModel.repository.setTarget(it) },
                 placeholder = {
-                    Text("ex: com.vibe.container", color = VortexColors.TextMuted, fontSize = 12.sp)
+                    Text("ex: com.vortex.droid", color = VortexColors.TextMuted, fontSize = 12.sp)
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),

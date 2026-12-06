@@ -40,12 +40,12 @@ class LogParserTest {
             null
         )!!
         val merged = LogParser.parse(
-            "    at com.vibe.container.MainActivity.onCreate(MainActivity.kt:42)",
+            "    at com.vortex.droid.MainActivity.onCreate(MainActivity.kt:42)",
             first
         )
         assertNotNull(merged)
         assertTrue(merged!!.continuation)
-        assertTrue(merged.message.contains("at com.vibe.container.MainActivity"))
+        assertTrue(merged.message.contains("at com.vortex.droid.MainActivity"))
         assertEquals(1234, merged.pid)
     }
 

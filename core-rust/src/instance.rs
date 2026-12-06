@@ -82,6 +82,10 @@ pub struct InstanceConfig {
     /// URL personnalisée ou fichier local). Journalisé au démarrage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel_source: Option<String>,
+    /// Empreinte SHA-256 attendue de l'image kernel (optionnelle) ;
+    /// validée par l'automatisation root avant injection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel_sha256: Option<String>,
     /// Implémentation root demandée (auto si None). Journalisée `[bridge]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root_impl: Option<RootImpl>,
@@ -216,6 +220,7 @@ mod tests {
             shared_folders: vec![],
             kernel_path: Some("/data/local/tmp/kernel.img".into()),
             kernel_source: Some("url personnalisée".into()),
+            kernel_sha256: None,
             root_impl: None,
             bridge_backend: None,
             play_store: None,

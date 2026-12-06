@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.vibe.container"
+    namespace = "com.vortex.droid"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.vibe.container"
+        applicationId = "com.vortex.droid"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.1.12"
+        versionCode = 22
+        versionName = "1.2.7"
         ndk {
             abiFilters += "arm64-v8a"
         }

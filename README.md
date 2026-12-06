@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.1.12 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.2.7 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -100,12 +100,12 @@ vibe-container/
 │       ├── instance.rs             # InstanceConfig/Instance + InstanceStore (JSON)
 │       ├── mount.rs                # Répertoires isolés, binds proot, script root (unshare -m)
 │       ├── runtime.rs              # RuntimeManager : start/stop, profils CPU/GPU, logs
-│       └── ffi.rs                  # Pont JNI -> com.vibe.container.NativeBridge
+│       └── ffi.rs                  # Pont JNI -> com.vortex.droid.NativeBridge
 ├── app/                            # Interface Android (Kotlin + Compose)
 │   ├── build.gradle.kts            # Tâche cargo-ndk intégrée au build Gradle
 │   └── src/main/
 │       ├── AndroidManifest.xml
-│       └── java/com/vibe/container/
+│       └── java/com/vortex/droid/
 │           ├── NativeBridge.kt     # Déclarations external fun (JNI)
 │           ├── Models.kt           # Parsing JSON (org.json) des rapports/instances
 │           └── MainActivity.kt     # UI : matériel, instances, assistant, console logs
@@ -142,8 +142,8 @@ vibe-container/
 - **Logs temps réel** : stdout/stderr du processus capturés dans un ring buffer
   (1024 lignes), consommés par l'UI via `pollLogs` (rafraîchi toutes les 300 ms).
 - **Nouveau v1.1.2 — Mode sombre** : suit strictement le mode système ; design
-  extrait dans `app/src/main/java/com/vibe/container/ui/Color.kt`
-  (palettes claire/sombre) et `app/src/main/java/com/vibe/container/ui/Theme.kt`
+  extrait dans `app/src/main/java/com/vortex/droid/ui/Color.kt`
+  (palettes claire/sombre) et `app/src/main/java/com/vortex/droid/ui/Theme.kt`
   (thème + barre de statut adaptée).
 - **Nouveau v1.1.1 — Catalogue de téléchargement à 3 sources** :
   1. **Google AOSP** — images GSI officielles (page officielle ouverte depuis
@@ -195,9 +195,30 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.12 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.12-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.12-arm64-v8a-debug.apk)
-  SHA-256 : `902f04e3c0a629eea95c276a08cd71f8a2a960ec5982bccc7d210fd61ffc605f` —
+- APK v1.2.7 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.7-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.7-arm64-v8a-debug.apk)
+  SHA-256 : `b6fd402a7036f53bcc5ec7d3495e52f1cbbe6da287ffe37130b578d810b88d1b` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK v1.2.6 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.6-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.6-arm64-v8a-debug.apk)
+  SHA-256 : `2d90abe5d8711d885e65e8452c71b3c07e301476dc60f0a2bad3a69bf565def5` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK v1.2.5 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.5-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.5-arm64-v8a-debug.apk)
+  SHA-256 : `5a081f6338c0ded4d91b10e02dcaf24c0aef0bf1d25b0e3273413a07b1d3a8cb` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK v1.2.4 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.4-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.4-arm64-v8a-debug.apk)
+  SHA-256 : `68e10d8ea86524c773180006f4b1930b2379603bde3fbfe9d4c09b4ece1da8ca` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK v1.2.3 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk)
+  SHA-256 : `f46dc8a89fa400bc3c913115c6e04379d69af849c2728eece25f00b74058bd5c` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK v1.2.2 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.2-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.2-arm64-v8a-debug.apk)
+  SHA-256 : `70e6b4c342a6f93efebb82a666ccd55f3598aba4b6636119e0d6d07799bd93fd` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK v1.2.1 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.1-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.1-arm64-v8a-debug.apk)
+  SHA-256 : `297873a2abfbada02c3ddd6f4000174f45356070965fe5bb5ccd3f30675269ee` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK v1.2.0 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.0-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.0-arm64-v8a-debug.apk)
+  SHA-256 : `49fc89ad3d78869d4779d20831fbeec8c0b365c78a3280e27d5b2b27fa675797`.
+  Tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK Vortex Inspector v1.0.2 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.2-debug.apk](releases/VortexInspector-v1.0.2-debug.apk)
   SHA-256 : `39576269b25af7b726458b92e506384b19e87015dc02327ed2f2af9546909784`.
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
@@ -213,7 +234,7 @@ L'interface applique la maquette « Les deux thèmes » :
   haute `#1E222E`, primaire `#D0BCFF`, conteneur primaire `#381E72`, bordures
   `#242936`.
 - Le thème **suit uniquement le système** (aucune bascule manuelle) ; palettes
-  dans `app/src/main/java/com/vibe/container/ui/Color.kt`, liaison Material 3
+  dans `app/src/main/java/com/vortex/droid/ui/Color.kt`, liaison Material 3
   dans `ui/Theme.kt`.
 - Structure en 3 onglets (barre de navigation Material 3) : **Accueil**
   (matériel détecté + instances), **ROMs & Kernels** (catalogue 3 sources,
@@ -224,6 +245,159 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.2.7
+
+- **Automatisation complète du root (mode `Root (Kernel)`)** — nouveau module
+  Rust `rootauto.rs` exposé via JNI :
+  - Machine à états `Idle` / `ResolvingKernel` / `InjectingRoot` / `Ready` /
+    `Error(reason)` visible dans la console (logs `[rootauto]`) et côté Kotlin.
+  - Résolution automatique de la cible : `kernel_path` de l'instance
+    (catalogue / URL personnalisée / import local), sinon image déjà injectée
+    lors d'une préparation précédente (persistée).
+  - Validation du checksum SHA-256 de l'image kernel quand disponible
+    (champ `kernel_sha256` de la config, calculé automatiquement à la
+    sélection du kernel).
+  - Injection persistante : l'image validée est copiée dans
+    `<filesDir>/run/<id>/kernel/kernel.img` (stockage non volatile, espace
+    privé uniquement — jamais `/system` ni `/data` de l'hôte) et ré-appliquée
+    en lecture seule à chaque démarrage.
+  - Replis propres avec message clair : `su`/chroot si le kernel manque ou
+    qu'un checksum est invalide, `proot` sans root si `su` est indisponible,
+    erreur explicite si aucun repli n'existe. L'état et la stratégie sont
+    persistés dans `<filesDir>/run/<id>/rootauto.json`.
+  - Préparation automatique à la **création** (mode kernel) et à **chaque
+    démarrage** d'instance ; `createInstanceFromConfig` renvoie désormais
+    l'instance créée en JSON (les 13 autres symboles JNI sont inchangés).
+
+
+## Nouveautés v1.2.6
+
+- **Badge de version à nouveau cliquable** (fonction v1.1.7 perdue lors de la
+  reconstruction v1.2.0) : un appui sur le numéro de version dans l'en-tête
+  ouvre un dialogue avec l'historique récent (1.2.2 → 1.2.5) et un bouton
+  « Ouvrir le dépôt GitHub » (notes complètes, code source, APK).
+- Points 1 et 2 de la demande (permissions INTERNET, persistance de l'image,
+  barre de progression avec %/octets et états Idle/Downloading/Success/Error)
+  étaient déjà livrés en v1.2.5 — aucun changement additionnel.
+
+
+## Nouveautés v1.2.5
+
+- **Correction du téléchargement de ROM (« Permission denied (missing INTERNET
+  permission?) »)** :
+  - Ajout des permissions `INTERNET` et `ACCESS_NETWORK_STATE` dans le
+    manifest — cause racine de l'erreur au lancement d'un téléchargement.
+  - Client réseau fiabilisé : suivi manuel des redirections HTTP (jusqu'à 5),
+    annulation propre des coroutines pendant la lecture, et messages
+    d'erreur explicites (hôte inconnu, délai dépassé, connexion impossible,
+    code HTTP <code>).
+  - États de téléchargement unifiés (`Idle` / `Downloading` / `Success` /
+    `Error`) dans le catalogue et l'assistant : barre de progression avec
+    pourcentage, succès avec SHA-256 en couleur primaire, message d'erreur
+    exact affiché en rouge ; le bouton « Créer » reste verrouillé tant que
+    le fichier téléchargé/importé n'est pas prêt.
+- Le fichier reste stocké en interne (`<filesDir>/roms/`, `<filesDir>/kernels/`),
+  donc persistant entre les lancements — aucune permission de stockage ni
+  accès SAF supplémentaire requis.
+
+
+## Nouveautés v1.2.4
+
+- **Versions prédéfinies dans le catalogue et l'assistant** :
+  - *Google AOSP* : choix précis de la version (Android 15 QPR2, Android 16,
+    Android 17 QPR3 bêta — en variante GMS « Play Store intégré » ou AOSP
+    pur), avec **URL directe officielle et SHA-256 rempli automatiquement**
+    (vérification d'intégrité systématique au téléchargement).
+  - *LineageOS* : choix de la version (22.1, 21.0) via gabarit d'URL par
+    appareil (`<appareil>` / `<date>` à remplacer, lien vers la page officielle).
+  - *Personnalisée* : inchangée (URL directe + SHA-256 optionnel, import local).
+- **Barres de défilement visibles** sur toutes les zones défilantes : accueil,
+  catalogue ROMs & Kernels, console de logs, vue Diagnostic et modale
+  « Nouvelle instance » (pouce fin, Material You, invisible si inutile).
+- **Thème à 3 choix** : Sombre (AMOLED), Clair ou Système — sélecteur dans
+  l'en-tête, choix **persisté** entre les lancements (défaut : Sombre).
+
+## Nouveautés v1.2.3
+
+- **Changement d'identifiant d'application** : `com.vortex.droid` →
+  **`com.vortex.droid`** (namespace Gradle, `applicationId`, arborescence
+  `app/src/main/java/com/vortex/droid/` et symboles JNI renommés
+  `Java_com_vortex_droid_NativeBridge_*`). L'APK s'installe comme une
+  **nouvelle application** : les données d'une installation précédente
+  (`com.vortex.droid`) ne sont pas migrées automatiquement.
+- Vortex Inspector : package cible d'exemple mis à jour (`com.vortex.droid`).
+
+## Fonctionnement sur Pixel 7 (guide rapide)
+
+Le moteur extrait maintenant automatiquement l'archive sélectionnée dans
+l'assistant vers le rootfs de l'instance au premier démarrage.
+
+1. **Télécharger un rootfs arm64** : onglet *ROMs & Kernels* → *Personnalisé*
+   → *URL de téléchargement*, avec une archive `.tar.gz`/`.tgz`/`.tar`
+   (rootfs Linux arm64, ex. Debian/Ubuntu arm64 base). Les images `.zip` GSI
+   et `.img` ext4 ne sont pas extractibles en rootfs (erreur explicite).
+2. **Mode Sans root (Pixel 7 non rooté)** : installer `proot` une seule fois
+   depuis un ordinateur :
+   `adb push proot-arm64 /data/local/tmp/proot` puis
+   `adb shell chmod 755 /data/local/tmp/proot`.
+   Avec root (KernelSU/Magisk), cette étape est inutile (mode `su` + chroot).
+3. **Créer l'instance** (assistant → mode *Sans root* ou *Root*), puis
+   **Démarrer** : le moteur extrait le rootfs (log `[core] extraction…`),
+   détecte le shell invité (`/bin/sh` pour un rootfs Linux, `/system/bin/sh`
+   pour un rootfs Android) et lance la console interactive. Les logs
+   s'affichent en direct dans l'onglet *Console*.
+4. **Profil matériel** : le profil *Tensor* est détecté automatiquement
+   (GS201, 2×2.85 GHz + 2×2.35 GHz + 4×1.8 GHz, Mali-G710) et appliqué avec
+   repli sûr si un pilote est indisponible.
+
+## Nouveautés v1.2.2
+
+- **Extraction automatique du rootfs** : nouveau module `archive.rs` dans le
+  moteur — le démarrage d'une instance extrait l'archive `.tar.gz`/`.tgz`/
+  `.tar` sélectionnée vers `<run>/<id>/rootfs/` (une seule fois). Protection
+  contre l'échappement de chemin (entrées `../` ignorées et journalisées),
+  aplatissement d'un dossier racine unique (ex. `ubuntu-rootfs/`), remise des
+  bits d'exécution sur `bin/`/`sbin/`.
+- **Shell invité détecté automatiquement** : `/bin/sh` (rootfs Linux) ou
+  `/system/bin/sh` (rootfs Android) au lieu de l'ancien chemin codé en dur.
+- **Messages d'erreur actionnables** : proot manquant (commandes `adb`
+  exactes), image introuvable, format non extractible, rootfs sans shell.
+- Nouvelles dépendances Rust : `tar 0.4`, `flate2 1` (backend pur Rust).
+- Tests : 25/25 (`cargo test`), dont 5 nouveaux sur l'extraction.
+
+## Nouveautés v1.2.1
+
+- **Retrait des fonctions ajoutées entre la v1.1.6 et la v1.1.8** (suspectées
+  dans le plantage « Nouvelle instance ») : assistant non défilant (retour à
+  la modale v1.1.6), badge de version non cliquable (suppression des notes de
+  version intégrées), SHA-256 **manuel uniquement** (l'objet `ShaResolver` et
+  la récupération automatique sur liens prédéfinis sont supprimés), et bouton
+  « Créer » revenu à la logique v1.1.6 (création locale uniquement, sans
+  téléchargement avant création). La vérification SHA-256 optionnelle du
+  téléchargement manuel (URL personnalisée) reste disponible.
+- Le reste est inchangé : dossiers partagés SAF avec RO (1.1.9), diagnostic
+  de démarrage CrashRecorder + BootLog (1.1.10/11), hooks de cycle de vie et
+  visibilité Shevery/https (1.1.12), copie automatique du rapport de crash
+  (v1.2.0). Moteur Rust inchangé (20/20 tests).
+
+## Nouveautés v1.2.0
+
+- **Reconstruction depuis la base v1.1.6** (version stable de référence) :
+  les sources Kotlin ont été réinitialisées sur v1.1.6 (`e6b54b5`), puis les
+  fonctions des versions 1.1.7 → 1.1.12 ont été réintégrées via leurs diffs
+  historiques, avec un build vérifié à chaque étape. Le moteur Rust
+  (`core-rust/`, 20/20 tests) est inchangé.
+- **Rapport de crash copié automatiquement** : au relancement après un
+  plantage, le rapport complet (`last-crash.txt` + buffer `[boot]`) est
+  **copié dans le presse-papiers** avant même d'appuyer sur un bouton —
+  il suffit de le coller pour le signaler. La modale de diagnostic est
+  désormais rendue dans le thème de l'application.
+- Fonctions conservées (identiques à v1.1.12) : assistant défilant + badge
+  de version cliquable (1.1.7), SHA-256 automatique sur liens prédéfinis
+  (1.1.8), dossiers partagés SAF avec RO (1.1.9), diagnostic de démarrage
+  CrashRecorder + BootLog (1.1.10/11), hooks de cycle de vie et visibilité
+  Shevery/https (1.1.12).
 
 ## Nouveautés v1.1.12
 
@@ -262,7 +436,7 @@ L'interface applique la maquette « Les deux thèmes » :
 
 ## Nouveautés v1.1.10
 
-- **Diagnostic de démarrage** (`app/src/main/java/com/vibe/container/Diagnostics.kt`) :
+- **Diagnostic de démarrage** (`app/src/main/java/com/vortex/droid/Diagnostics.kt`) :
   un intercepteur de plantages est installé dès `Application.attachBaseContext`
   (`CrashRecorder`) — toute exception non attrapée, y compris pendant le
   lancement, écrit la stack trace dans `<filesDir>/logs/last-crash.txt` et

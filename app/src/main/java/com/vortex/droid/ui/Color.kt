@@ -1,4 +1,4 @@
-package com.vibe.container.ui
+package com.vortex.droid.ui
 
 import androidx.compose.ui.graphics.Color
 

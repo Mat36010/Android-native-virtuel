@@ -27,10 +27,10 @@ class DiagnosticAnalyzerTest {
     @Test
     fun `aucune anomalie sur des logs sains`() {
         val entries = listOf(
-            entry("ActivityTaskManager", "Displayed com.vibe.container/.MainActivity for user 0"),
-            entry("chatty", "uid=1000 com.vibe.container identical 5 lines")
+            entry("ActivityTaskManager", "Displayed com.vortex.droid/.MainActivity for user 0"),
+            entry("chatty", "uid=1000 com.vortex.droid identical 5 lines")
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         assertTrue(report.findings.isEmpty())
         assertEquals(2, report.analyzedLines)
     }
@@ -40,11 +40,11 @@ class DiagnosticAnalyzerTest {
         val entries = listOf(
             entry(
                 "ActivityManager",
-                "Killing 11203:com.vibe.container/u0a448 (adj 900): crash",
+                "Killing 11203:com.vortex.droid/u0a448 (adj 900): crash",
                 level = LogLevel.WARN
             )
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         assertEquals(1, report.findings.size)
         val finding = report.findings.first()
         assertEquals("process_kill", finding.id)
@@ -63,7 +63,7 @@ class DiagnosticAnalyzerTest {
                 level = LogLevel.WARN
             )
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         assertEquals(1, report.findings.size)
         val finding = report.findings.first()
         assertEquals("untrusted_touch", finding.id)
@@ -77,11 +77,11 @@ class DiagnosticAnalyzerTest {
             entry("AndroidRuntime", "FATAL EXCEPTION: main", level = LogLevel.ERROR),
             entry(
                 "AndroidRuntime",
-                "Process: com.vibe.container, PID: 11203",
+                "Process: com.vortex.droid, PID: 11203",
                 level = LogLevel.ERROR
             )
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         assertEquals(1, report.findings.size)
         val finding = report.findings.first()
         assertEquals("crash", finding.id)
@@ -92,9 +92,9 @@ class DiagnosticAnalyzerTest {
     @Test
     fun `anr detecte`() {
         val entries = listOf(
-            entry("ActivityManager", "ANR in com.vibe.container (com.vibe.container/.MainActivity)")
+            entry("ActivityManager", "ANR in com.vortex.droid (com.vortex.droid/.MainActivity)")
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         assertEquals(1, report.findings.size)
         assertTrue(report.findings.first().title.contains("ANR"))
     }
@@ -104,7 +104,7 @@ class DiagnosticAnalyzerTest {
         val entries = listOf(
             entry("DEBUG", "signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0", level = LogLevel.FATAL)
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         assertEquals(1, report.findings.size)
         assertTrue(report.findings.first().title.contains("natif", ignoreCase = true))
     }
@@ -119,7 +119,7 @@ class DiagnosticAnalyzerTest {
             ),
             entry(" Binder ", "binder transaction failure", level = LogLevel.ERROR)
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         assertEquals(1, report.findings.size)
         assertEquals("binder_failure", report.findings.first().id)
     }
@@ -127,18 +127,18 @@ class DiagnosticAnalyzerTest {
     @Test
     fun `anomalies multiples cumulees`() {
         val entries = listOf(
-            entry("ActivityManager", "Killing 11203:com.vibe.container/u0a448 (adj 900): crash", level = LogLevel.WARN),
+            entry("ActivityManager", "Killing 11203:com.vortex.droid/u0a448 (adj 900): crash", level = LogLevel.WARN),
             entry("InputDispatcher", "Untrusted touch event due to occlusion", level = LogLevel.WARN),
             entry("AndroidRuntime", "FATAL EXCEPTION: main", level = LogLevel.ERROR)
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         assertEquals(3, report.findings.size)
     }
 
     @Test
     fun `callback de progression appelle jusqu a 100 pourcent`() {
         var lastProgress = 0f
-        val report = DiagnosticAnalyzer.analyze(emptyList(), "com.vibe.container") { progress, _ ->
+        val report = DiagnosticAnalyzer.analyze(emptyList(), "com.vortex.droid") { progress, _ ->
             lastProgress = progress
         }
         assertEquals(1f, lastProgress)
@@ -149,12 +149,12 @@ class DiagnosticAnalyzerTest {
     @Test
     fun `export texte contient les sections du rapport`() {
         val entries = listOf(
-            entry("ActivityManager", "Killing 11203:com.vibe.container/u0a448 (adj 900): crash", level = LogLevel.WARN)
+            entry("ActivityManager", "Killing 11203:com.vortex.droid/u0a448 (adj 900): crash", level = LogLevel.WARN)
         )
-        val report = DiagnosticAnalyzer.analyze(entries, "com.vibe.container")
+        val report = DiagnosticAnalyzer.analyze(entries, "com.vortex.droid")
         val text = report.toText()
         assertTrue(text.contains("# Vortex Inspector — rapport de diagnostic"))
-        assertTrue(text.contains("com.vibe.container"))
+        assertTrue(text.contains("com.vortex.droid"))
         assertTrue(text.contains("Correctif recommandé"))
         assertTrue(text.contains("adj 900"))
     }
