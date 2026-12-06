@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.1.10 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.1.11 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -115,8 +115,8 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.10 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.10-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.10-arm64-v8a-debug.apk)
-  SHA-256 : `253a5dd62c4e457e45f645eae0240dd590f4603ba057ae650ed49ec52456011e` —
+- APK v1.1.11 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk)
+  SHA-256 : `6cf3e148d64ad262a89857bc6154da6b00990642fe63f4c8fbf00ea262eed768` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
@@ -142,6 +142,20 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.1.11
+
+- **Instrumentation du diagnostic des clics** : chaque action clé est
+  journalisée dans le buffer `[boot]` (bouton **Nouvelle instance**,
+  ouverture de la modale, clic **Créer**, appel JNI
+  `createInstanceFromConfig`, bascule Console → **Diagnostic**).
+- Objectif : localiser précisément le plantage signalé entre la v1.1.6 et
+  la v1.1.8 — après un crash, la modale « Diagnostic — erreur au démarrage »
+  affiche la stack trace complète + la dernière action enregistrée.
+- Audit préalable : aucune boucle infinie détectée (polling Console borné
+  `delay(300)`, boucle d'arrêt avec deadline 3 s, threads de lecture
+  bloquants sans re-appel récursif) ; versions 1.1.11 (Cargo.toml,
+  versionCode 13).
 
 ## Nouveautés v1.1.10
 

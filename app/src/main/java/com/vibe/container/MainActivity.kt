@@ -357,7 +357,10 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
                             tab = 2
                         },
                         onDelete = { id -> delete(id) },
-                        onCreate = { showCreate = true },
+                        onCreate = {
+                            BootLog.record("clic: bouton Nouvelle instance")
+                            showCreate = true
+                        },
                         onInstallApk = { id ->
                             apkFor = id
                             apkLauncher.launch("*/*")
@@ -382,11 +385,14 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
                 showCreate = false
                 scope.launch {
                     try {
+                        BootLog.record("cr\u00e9ation instance: appel JNI createInstanceFromConfig")
                         withContext(Dispatchers.IO) {
                             NativeBridge.createInstanceFromConfig(configJson)
                         }
+                        BootLog.record("cr\u00e9ation instance: OK")
                         refresh()
                     } catch (t: Throwable) {
+                        BootLog.record("ERREUR cr\u00e9ation instance: ${t.javaClass.simpleName}: ${t.message}")
                         error = t.message ?: t.javaClass.simpleName
                     }
                 }
@@ -1195,6 +1201,10 @@ fun CreateInstanceDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(Unit) {
+        BootLog.record("modale Nouvelle instance compos\u00e9e")
+    }
+
     val buildConfigJson = {
         instanceConfigJson(
             name = name.trim(),
@@ -1469,6 +1479,7 @@ fun CreateInstanceDialog(
                     (imagePath.isNotBlank() || romUrl.isNotBlank()) &&
                     !creating,
                 onClick = {
+                    BootLog.record("clic: Cr\u00e9er (image=${imagePath.isNotBlank()}, url=${romUrl.isNotBlank()})")
                     if (imagePath.isNotBlank()) {
                         onCreate(buildConfigJson())
                     } else {
@@ -1767,7 +1778,10 @@ fun ConsoleTab(
                 Text("Copier")
             }
             TextButton(
-                onClick = { showDiagnostics = !showDiagnostics },
+                onClick = {
+                    BootLog.record("clic: Console \u2192 vue ${if (showDiagnostics) "Instances" else "Diagnostic"}")
+                    showDiagnostics = !showDiagnostics
+                },
             ) { Text(if (showDiagnostics) "Instances" else "Diagnostic") }
         }
 
@@ -1990,6 +2004,19 @@ fun VersionNotesDialog(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text(
+                    "v1.1.11",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Trace des clics dans le buffer de diagnostic : chaque " +
+                        "action cle (bouton Nouvelle instance, ouverture de la " +
+                        "modale, clic Creer, appel JNI, bascule Console \u2192 " +
+                        "Diagnostic) est journalisee [boot] pour localiser le " +
+                        "plantage signale entre la v1.1.6 et la v1.1.8.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "v1.1.10",
                     style = MaterialTheme.typography.titleSmall,
