@@ -64,6 +64,7 @@ impl RuntimeManager {
             log_kernel_support(&instance.config, &instance_root, &mut warnings);
         }
         let _bridge_selection = bridge::log_instance_bridge(&instance.config, &mut warnings);
+        mount::log_shared_folders(&instance.config, &mut warnings);
         let mut command = build_command(instance, &instance_root)?;
         apply_gpu_env(&mut command, instance.config.hw_profile, hw, &mut warnings);
         command

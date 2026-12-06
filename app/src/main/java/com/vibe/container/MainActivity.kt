@@ -1093,6 +1093,21 @@ fun CreateInstanceDialog(
     var readOnly by remember { mutableStateOf(true) }
     var romUrl by remember { mutableStateOf("") }
     var romSha by remember { mutableStateOf("") }
+    var shareHint by remember { mutableStateOf<String?>(null) }
+    val dirPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            val path = treeUriToPath(uri)
+            if (path == null) {
+                shareHint = "Dossier non convertible en chemin local " +
+                    "(stockage non primaire) — saisissez le chemin manuellement."
+            } else {
+                hostPath = path
+                shareHint = null
+            }
+        }
+    }
     var creating by remember { mutableStateOf(false) }
     var createProgress by remember { mutableStateOf(0f) }
     var createMessage by remember { mutableStateOf<String?>(null) }
@@ -1303,21 +1318,40 @@ fun CreateInstanceDialog(
                         modifier = Modifier.weight(1f),
                     )
                     Checkbox(checked = readOnly, onCheckedChange = { readOnly = it })
-                    Text("RO")
+                    Text("RO (lecture seule)")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        enabled = !creating,
+                        onClick = { dirPicker.launch(null) },
+                    ) { Text("Choisir un dossier\u2026") }
                     TextButton(onClick = {
                         val trimmed = hostPath.trim().trimEnd('/')
-                        if (trimmed.isNotBlank()) {
-                            val base = trimmed.substringAfterLast('/')
-                            shared.add(
-                                SharedFolder(
-                                    hostPath = trimmed,
-                                    guestPath = "/instance/shared/$base",
-                                    readOnly = readOnly,
-                                ),
-                            )
-                            hostPath = ""
+                        when {
+                            trimmed.isBlank() ->
+                                shareHint = "Chemin hôte vide."
+                            !trimmed.startsWith("/") ->
+                                shareHint = "Le chemin doit être absolu " +
+                                    "(/storage/emulated/0/\u2026)."
+                            shared.any { it.hostPath == trimmed } ->
+                                shareHint = "Dossier déjà ajouté."
+                            else -> {
+                                val base = trimmed.substringAfterLast('/')
+                                shared.add(
+                                    SharedFolder(
+                                        hostPath = trimmed,
+                                        guestPath = "/instance/shared/$base",
+                                        readOnly = readOnly,
+                                    ),
+                                )
+                                hostPath = ""
+                                shareHint = null
+                            }
                         }
                     }) { Text("Ajouter") }
+                }
+                shareHint?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
 
                 if (creating) {
@@ -1821,6 +1855,20 @@ fun VersionNotesDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
+                    "v1.1.9",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Dossiers partag\u00e9s : s\u00e9lecteur de dossier syst\u00e8me " +
+                        "(SAF) ou chemin saisi, case RO (lecture seule par d\u00e9faut), " +
+                        "validation avant ajout (chemin absolu, doublons), liste " +
+                        "supprimable avant cr\u00e9ation.\n" +
+                        "\u2022 Montages journalis\u00e9s [mount] dans la Console (RO/RW, " +
+                        "limites proot) ; RO appliqu\u00e9 par remount,ro,bind en mode root.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
                     "v1.1.8",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -1896,4 +1944,20 @@ fun VersionNotesDialog(onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text("Fermer") }
         },
     )
+}
+
+/** Convertit un URI de sélecteur de dossier (SAF) en chemin local réel,
+ * pour les volumes primaire/home du stockage émulé. Renvoie null sinon. */
+private fun treeUriToPath(uri: Uri): String? {
+    return runCatching {
+        val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
+            ?: return null
+        val volume = docId.substringBefore(':')
+        val rest = docId.substringAfter(':', "")
+        val base = when (volume) {
+            "primary", "home" -> "/storage/emulated/0"
+            else -> return null
+        }
+        if (rest.isBlank()) base else "$base/$rest"
+    }.getOrNull()
 }

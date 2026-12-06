@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config;
 use crate::error::{CoreError, Result};
-use crate::instance::{InstanceConfig, SharedFolder};
+use crate::instance::{InstanceConfig, RootMode, SharedFolder};
 
 /// Préfixe du point de vue invité sous lequel vivent les partages.
 pub const GUEST_INSTANCE_PREFIX: &str = "/instance";
@@ -67,6 +67,38 @@ pub fn validate_shared_folders(folders: &[SharedFolder]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Journalise la préparation des montages de dossiers partagés : une ligne
+/// `[mount]` par partage (mode RO/RW) et un avertissement explicite lorsque
+/// le RO n'est pas applicable (mode sans root : `proot` ne sait pas faire de
+/// bind en lecture seule).
+pub fn log_shared_folders(cfg: &InstanceConfig, warnings: &mut Vec<String>) {
+    if cfg.shared_folders.is_empty() {
+        return;
+    }
+    for folder in &cfg.shared_folders {
+        let mode = if folder.read_only { "RO" } else { "RW" };
+        match validate_shared_folders(std::slice::from_ref(folder)) {
+            Ok(()) => {
+                warnings.push(format!(
+                    "[mount] partage '{}' -> '{}' ({})",
+                    folder.host_path, folder.guest_path, mode
+                ));
+                if folder.read_only && cfg.root_mode == RootMode::NonRoot {
+                    warnings.push(
+                        "[mount] RO non applicable en mode sans root (proot) : le dossier \
+                         sera accessible en lecture/écriture dans l'invité"
+                            .to_string(),
+                    );
+                }
+            }
+            Err(e) => warnings.push(format!(
+                "[mount] partage refusé à la validation ('{}' -> '{}') : {}",
+                folder.host_path, folder.guest_path, e
+            )),
+        }
+    }
 }
 
 /// Traduit un chemin invité `/instance/...` en chemin hôte sous la racine
@@ -204,6 +236,47 @@ mod tests {
             true,
         )])
         .unwrap();
+    }
+
+    #[test]
+    fn shared_folders_logging_reports_mode_and_proot_ro_limit() {
+        let mut warnings = Vec::new();
+        let cfg = InstanceConfig {
+            id: "inst-1".into(),
+            name: "test".into(),
+            image_path: "/sdcard/rom.img".into(),
+            root_mode: crate::instance::RootMode::NonRoot,
+            hw_profile: crate::instance::HwProfile::Auto,
+            shared_folders: vec![folder(
+                std::env::temp_dir().to_str().unwrap(),
+                "/instance/shared/Download",
+                true,
+            )],
+            kernel_path: None,
+            kernel_source: None,
+            root_impl: None,
+            bridge_backend: None,
+            play_store: None,
+            device_fingerprint: None,
+        };
+        log_shared_folders(&cfg, &mut warnings);
+        assert!(warnings.iter().any(|w| w.contains("[mount] partage")));
+        assert!(warnings.iter().any(|w| w.contains("(RO)")));
+        assert!(warnings.iter().any(|w| w.contains("RO non applicable")));
+
+        let mut warnings = Vec::new();
+        let cfg = InstanceConfig {
+            root_mode: crate::instance::RootMode::Root,
+            shared_folders: vec![folder(
+                std::env::temp_dir().to_str().unwrap(),
+                "/instance/shared/Download",
+                false,
+            )],
+            ..cfg
+        };
+        log_shared_folders(&cfg, &mut warnings);
+        assert!(warnings.iter().any(|w| w.contains("(RW)")));
+        assert!(!warnings.iter().any(|w| w.contains("RO non applicable")));
     }
 
     #[test]

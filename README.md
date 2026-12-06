@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.1.8 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.1.9 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -115,8 +115,8 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.8 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.8-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.8-arm64-v8a-debug.apk)
-  SHA-256 : `f2a86e7b7e59177c0a99925c667c74dc34ec35da603061d11ee6238d1343b8f3` —
+- APK v1.1.9 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.9-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.9-arm64-v8a-debug.apk)
+  SHA-256 : `d19b30fc3a717dec2351e11e26a7c25afd881a9011ef3a28c56cceaedc056dce` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
@@ -142,6 +142,21 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.1.9
+
+- **Dossiers partagés fiabilisés** : sélecteur de dossier système (Storage
+  Access Framework, volumes primary/home convertis en chemin local) ou saisie
+  manuelle d'un chemin absolu ; case **RO** (lecture seule par défaut) ;
+  validation avant ajout (chemin absolu, doublons refusés) ; liste affichée
+  supprimable avant création.
+- **Montages journalisés** : au démarrage d'une instance, la Console affiche
+  une ligne `[mount]` par partage (`'hôte' -> '/instance/shared/…' (RO/RW)`).
+  En mode root, le RO est appliqué par `mount --bind` + `remount,ro,bind`
+  dans le namespace privé ; en mode sans root (proot), un avertissement
+  explicite signale que le RO n'est pas applicable (dossier monté RW).
+  La persistance passe par `shared_folders` dans la configuration JSON
+  (chemin hôte, cible `/instance/shared/...`, `read_only`).
 
 ## Nouveautés v1.1.8
 
