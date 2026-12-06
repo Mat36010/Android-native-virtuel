@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -489,6 +490,7 @@ fun AppHeader(
     onPickTheme: (ThemeMode) -> Unit,
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showVersionDialog by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -525,6 +527,7 @@ fun AppHeader(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier
+                    .clickable { showVersionDialog = true }
                     .background(
                         MaterialTheme.colorScheme.primaryContainer,
                         RoundedCornerShape(50),
@@ -549,6 +552,48 @@ fun AppHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showVersionDialog) {
+        val context = LocalContext.current
+        AlertDialog(
+            onDismissRequest = { showVersionDialog = false },
+            title = { Text("VortexDroid $version") },
+            text = {
+                Text(
+                    "Historique récent :\n" +
+                        "\u2022 1.2.5 — correction du téléchargement de ROM " +
+                        "(permissions INTERNET + ACCESS_NETWORK_STATE, redirections " +
+                        "HTTP, états Idle/Downloading/Success/Error).\n" +
+                        "\u2022 1.2.4 — versions prédéfinies AOSP/LineageOS avec " +
+                        "SHA-256 rempli automatiquement, barres de défilement, " +
+                        "thème à 3 choix (Sombre/Clair/Système).\n" +
+                        "\u2022 1.2.3 — renommage du paquet com.vortex.droid " +
+                        "(symboles JNI mis à jour).\n" +
+                        "\u2022 1.2.2 — extraction rootfs automatique " +
+                        "(tar.gz, protection path traversal).\n\n" +
+                        "Appuyez sur \u00ab Ouvrir le dépôt GitHub \u00bb pour les " +
+                        "notes complètes, le code source et les APK.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/Mat36010/Android-native-virtuel"),
+                            ),
+                        )
+                    }
+                    showVersionDialog = false
+                }) { Text("Ouvrir le dépôt GitHub") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVersionDialog = false }) { Text("Fermer") }
+            },
+        )
     }
 
     if (showThemeDialog) {

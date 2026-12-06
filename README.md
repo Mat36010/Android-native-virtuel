@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.2.5 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.2.6 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -173,6 +173,9 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
+- APK v1.2.6 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.6-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.6-arm64-v8a-debug.apk)
+  SHA-256 : `2d90abe5d8711d885e65e8452c71b3c07e301476dc60f0a2bad3a69bf565def5` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK v1.2.5 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.5-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.5-arm64-v8a-debug.apk)
   SHA-256 : `5a081f6338c0ded4d91b10e02dcaf24c0aef0bf1d25b0e3273413a07b1d3a8cb` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
@@ -217,6 +220,17 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.2.6
+
+- **Badge de version à nouveau cliquable** (fonction v1.1.7 perdue lors de la
+  reconstruction v1.2.0) : un appui sur le numéro de version dans l'en-tête
+  ouvre un dialogue avec l'historique récent (1.2.2 → 1.2.5) et un bouton
+  « Ouvrir le dépôt GitHub » (notes complètes, code source, APK).
+- Points 1 et 2 de la demande (permissions INTERNET, persistance de l'image,
+  barre de progression avec %/octets et états Idle/Downloading/Success/Error)
+  étaient déjà livrés en v1.2.5 — aucun changement additionnel.
+
 
 ## Nouveautés v1.2.5
 
