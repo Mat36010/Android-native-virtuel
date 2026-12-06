@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -200,13 +201,14 @@ private fun StatusCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(14.dp)) {
+            val context = LocalContext.current
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (dotColor, label) = when (state.shizukuState) {
-                    ShizukuState.READY -> Color(0xFF81C995) to "Shizuku : connecte"
-                    ShizukuState.WAITING_PERMISSION -> Color(0xFFFDD663) to "Shizuku : permission requise"
-                    ShizukuState.SERVER_STOPPED -> Color(0xFFF28B82) to "Shizuku : installe, serveur arrete"
-                    ShizukuState.DEAD -> Color(0xFFF28B82) to "Shizuku : service interrompu"
-                    ShizukuState.NOT_INSTALLED -> Color(0xFF9AA0A6) to "Shizuku : non installe"
+                    ShizukuState.READY -> Color(0xFF81C995) to "${state.provider} : connecte"
+                    ShizukuState.WAITING_PERMISSION -> Color(0xFFFDD663) to "${state.provider} : permission requise"
+                    ShizukuState.SERVER_STOPPED -> Color(0xFFF28B82) to "${state.provider} : installe, serveur arrete"
+                    ShizukuState.DEAD -> Color(0xFFF28B82) to "${state.provider} : service interrompu"
+                    ShizukuState.NOT_INSTALLED -> Color(0xFF9AA0A6) to "${state.provider} : non installe"
                 }
                 androidx.compose.foundation.layout.Box(
                     modifier = Modifier
@@ -217,7 +219,34 @@ private fun StatusCard(
                 Text(label, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.weight(1f))
                 when (state.shizukuState) {
-                    ShizukuState.NOT_INSTALLED -> {}
+                    ShizukuState.NOT_INSTALLED -> TextButton(onClick = {
+                        val pkg = state.providerPackage
+                        if (pkg != null) {
+                            runCatching {
+                                context.startActivity(
+                                    context.packageManager.getLaunchIntentForPackage(pkg)
+                                )
+                            }
+                        } else {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("https://github.com/HmnDev-Tech/shevery")
+                                    )
+                                )
+                            }
+                        }
+                    }) { Text(if (state.providerPackage != null) "Ouvrir" else "Installer") }
+                    ShizukuState.SERVER_STOPPED -> TextButton(onClick = {
+                        state.providerPackage?.let { pkg ->
+                            runCatching {
+                                context.startActivity(
+                                    context.packageManager.getLaunchIntentForPackage(pkg)
+                                )
+                            }
+                        }
+                    }) { Text("Ouvrir") }
                     ShizukuState.WAITING_PERMISSION -> TextButton(onClick = {
                         viewModel.requestPermission()
                     }) { Text("Autoriser") }

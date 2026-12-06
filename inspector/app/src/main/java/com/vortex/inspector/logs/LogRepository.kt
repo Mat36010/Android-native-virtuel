@@ -24,6 +24,8 @@ import java.util.Locale
 data class LogUiState(
     val shizukuState: ShizukuState = ShizukuState.SERVER_STOPPED,
     val permissionGranted: Boolean = false,
+    val provider: String = "Shizuku",
+    val providerPackage: String? = null,
     val targetPackage: String = "",
     val targetPids: Set<Int> = emptySet(),
     val capturing: Boolean = false,
@@ -122,7 +124,9 @@ class LogRepository(
         if (!shizuku.ensureConnected()) {
             _state.value = s.copy(
                 shizukuState = shizuku.refreshState(),
-                statusMessage = "Shizuku non connecte : demarre le service et autorise l'acces avant de capturer."
+                provider = shizuku.providerLabel(),
+                providerPackage = shizuku.providerPackage(),
+                statusMessage = "${shizuku.providerLabel()} non connecte : demarre le service et autorise l'acces avant de capturer."
             )
             return
         }
@@ -156,7 +160,7 @@ class LogRepository(
                 }
                 if (currentCoroutineContext().isActive) {
                     _state.value = _state.value.copy(
-                        statusMessage = "Flux logcat termine (le service Shizuku s'est arrete ?). Relance la capture."
+                        statusMessage = "Flux logcat termine (le service ${_state.value.provider} s'est arrete ?). Relance la capture."
                     )
                 }
             } catch (t: CancellationException) {
@@ -192,6 +196,8 @@ class LogRepository(
 
     fun onShizukuState(newState: ShizukuState) {
         val granted = newState == ShizukuState.READY
+        val provider = shizuku.providerLabel()
+        val providerPackage = shizuku.providerPackage()
         when (newState) {
             ShizukuState.DEAD -> {
                 if (_state.value.capturing) {
@@ -201,14 +207,18 @@ class LogRepository(
                 _state.value = _state.value.copy(
                     shizukuState = newState,
                     permissionGranted = false,
+                    provider = provider,
+                    providerPackage = providerPackage,
                     capturing = false,
-                    statusMessage = "Service Shizuku interrompu — reconnexion automatique des qu'il redemarre..."
+                    statusMessage = "Service $provider interrompu — reconnexion automatique des qu'il redemarre..."
                 )
             }
             ShizukuState.READY -> {
                 _state.value = _state.value.copy(
                     shizukuState = newState,
                     permissionGranted = true,
+                    provider = provider,
+                    providerPackage = providerPackage,
                     statusMessage = ""
                 )
                 if (wasCapturing) {
@@ -219,7 +229,9 @@ class LogRepository(
             else -> {
                 _state.value = _state.value.copy(
                     shizukuState = newState,
-                    permissionGranted = granted
+                    permissionGranted = granted,
+                    provider = provider,
+                    providerPackage = providerPackage
                 )
             }
         }

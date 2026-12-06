@@ -19,6 +19,15 @@ toute autre app) via **Shizuku** :
   AIDL), la connexion est revérifiée à chaque reprise de l'activité et avant
   chaque commande ; si le service distant est mort, il est rebindé
   automatiquement et la capture reprend toute seule.
+- **Compatibilité Shevery** : Shevery (fork de Shizuku,
+  `com.hamondev.shevery`) conserve l'autorité de provider Shizuku —
+  l'Inspector le détecte automatiquement (`com.hamondev.shevery` ou
+  l'ancien `com.shevery.app`), affiche son nom à la place de Shizuku dans
+  la carte de statut, adapte les boutons (Ouvrir le gestionnaire Shevery,
+  lien d'installation GitHub si aucun gestionnaire n'est présent) et
+  utilise exactement le même service utilisateur AIDL et la même vérification
+  continue. Aucune configuration : si Shevery remplace Shizuku sur
+  l'appareil, l'application fonctionne telle quelle.
 - **Service utilisateur Shizuku (AIDL)** : `InspectorService` expose
   `exec()` (commandes bloquantes : `pm list packages`, `pidof`…) et
   `stream()` (flux pipe `ParcelFileDescriptor`) pour lire `logcat -v
@@ -44,9 +53,9 @@ Build :
 cd inspector && gradle :app:assembleDebug
 ```
 
-- APK v1.0.1 (debug, Android 8.0+, Shizuku requis) :
-  [releases/VortexInspector-v1.0.1-debug.apk](releases/VortexInspector-v1.0.1-debug.apk)
-  SHA-256 : `ec253ec9670c35af6c8ffdc062bf95aec4e82f98671ca5bb7aceae2415c390ba`.
+- APK v1.0.2 (debug, Android 8.0+, Shizuku ou Shevery requis) :
+  [releases/VortexInspector-v1.0.2-debug.apk](releases/VortexInspector-v1.0.2-debug.apk)
+  SHA-256 : `39576269b25af7b726458b92e506384b19e87015dc02327ed2f2af9546909784`.
 
 ## Arborescence
 
@@ -165,7 +174,7 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 ## Téléchargement
 
 - APK v1.1.11 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk)
-- APK Vortex Inspector v1.0.1 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.1-debug.apk](releases/VortexInspector-v1.0.1-debug.apk)
+- APK Vortex Inspector v1.0.2 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.2-debug.apk](releases/VortexInspector-v1.0.2-debug.apk)
   SHA-256 : `6cf3e148d64ad262a89857bc6154da6b00990642fe63f4c8fbf00ea262eed768` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).

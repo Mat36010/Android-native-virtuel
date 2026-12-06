@@ -5,6 +5,8 @@
 
     <queries>
         <package android:name="moe.shizuku.manager" />
+        <package android:name="com.hamondev.shevery" />
+        <package android:name="com.shevery.app" />
     </queries>
 
     <application

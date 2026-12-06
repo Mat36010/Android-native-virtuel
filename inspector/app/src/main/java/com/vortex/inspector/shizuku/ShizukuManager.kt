@@ -84,12 +84,31 @@ class ShizukuManager(private val context: Context) {
     }
 
     fun refreshState(): ShizukuState = when {
-        !isShizukuInstalled() -> ShizukuState.NOT_INSTALLED
+        !isProviderInstalled() -> ShizukuState.NOT_INSTALLED
         !runCatching { Shizuku.pingBinder() }.getOrDefault(false) -> ShizukuState.SERVER_STOPPED
         runCatching { Shizuku.checkSelfPermission() }
             .getOrDefault(PackageManager.PERMISSION_DENIED) != PackageManager.PERMISSION_GRANTED ->
             ShizukuState.WAITING_PERMISSION
         else -> ShizukuState.READY
+    }
+
+    fun isProviderInstalled(): Boolean = providerPackage() != null
+
+    fun providerPackage(): String? = when {
+        isPackageInstalled(PROVIDERS[0]) -> PROVIDERS[0]
+        else -> PROVIDERS.drop(1).firstOrNull { isPackageInstalled(it) }
+    }
+
+    fun providerLabel(): String = when (providerPackage()) {
+        null, PROVIDERS[0] -> "Shizuku"
+        else -> "Shevery"
+    }
+
+    private fun isPackageInstalled(pkg: String): Boolean = try {
+        context.packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (_: Throwable) {
+        false
     }
 
     fun requestPermission() {
@@ -193,13 +212,6 @@ class ShizukuManager(private val context: Context) {
         dropService()
     }
 
-    private fun isShizukuInstalled(): Boolean = try {
-        context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
-        true
-    } catch (_: Throwable) {
-        false
-    }
-
     private fun notify(state: ShizukuState) {
         if (state == lastNotified) return
         lastNotified = state
@@ -207,8 +219,13 @@ class ShizukuManager(private val context: Context) {
     }
 
     private companion object {
-        const val SHIZUKU_PACKAGE = "moe.shizuku.manager"
         const val REQUEST_CODE = 1001
         const val MONITOR_INTERVAL_MS = 3000L
+
+        val PROVIDERS = arrayOf(
+            "moe.shizuku.manager",
+            "com.hamondev.shevery",
+            "com.shevery.app"
+        )
     }
 }
