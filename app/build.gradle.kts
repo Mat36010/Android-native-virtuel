@@ -11,8 +11,8 @@ android {
         applicationId = "com.vibe.container"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "1.2.1"
+        versionCode = 17
+        versionName = "1.2.2"
         ndk {
             abiFilters += "arm64-v8a"
         }

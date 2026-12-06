@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.2.1 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.2.2 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -173,6 +173,9 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
+- APK v1.2.2 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.2-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.2-arm64-v8a-debug.apk)
+  SHA-256 : `70e6b4c342a6f93efebb82a666ccd55f3598aba4b6636119e0d6d07799bd93fd` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK v1.2.1 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.1-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.1-arm64-v8a-debug.apk)
   SHA-256 : `297873a2abfbada02c3ddd6f4000174f45356070965fe5bb5ccd3f30675269ee` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
@@ -205,6 +208,44 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Fonctionnement sur Pixel 7 (guide rapide)
+
+Le moteur extrait maintenant automatiquement l'archive sélectionnée dans
+l'assistant vers le rootfs de l'instance au premier démarrage.
+
+1. **Télécharger un rootfs arm64** : onglet *ROMs & Kernels* → *Personnalisé*
+   → *URL de téléchargement*, avec une archive `.tar.gz`/`.tgz`/`.tar`
+   (rootfs Linux arm64, ex. Debian/Ubuntu arm64 base). Les images `.zip` GSI
+   et `.img` ext4 ne sont pas extractibles en rootfs (erreur explicite).
+2. **Mode Sans root (Pixel 7 non rooté)** : installer `proot` une seule fois
+   depuis un ordinateur :
+   `adb push proot-arm64 /data/local/tmp/proot` puis
+   `adb shell chmod 755 /data/local/tmp/proot`.
+   Avec root (KernelSU/Magisk), cette étape est inutile (mode `su` + chroot).
+3. **Créer l'instance** (assistant → mode *Sans root* ou *Root*), puis
+   **Démarrer** : le moteur extrait le rootfs (log `[core] extraction…`),
+   détecte le shell invité (`/bin/sh` pour un rootfs Linux, `/system/bin/sh`
+   pour un rootfs Android) et lance la console interactive. Les logs
+   s'affichent en direct dans l'onglet *Console*.
+4. **Profil matériel** : le profil *Tensor* est détecté automatiquement
+   (GS201, 2×2.85 GHz + 2×2.35 GHz + 4×1.8 GHz, Mali-G710) et appliqué avec
+   repli sûr si un pilote est indisponible.
+
+## Nouveautés v1.2.2
+
+- **Extraction automatique du rootfs** : nouveau module `archive.rs` dans le
+  moteur — le démarrage d'une instance extrait l'archive `.tar.gz`/`.tgz`/
+  `.tar` sélectionnée vers `<run>/<id>/rootfs/` (une seule fois). Protection
+  contre l'échappement de chemin (entrées `../` ignorées et journalisées),
+  aplatissement d'un dossier racine unique (ex. `ubuntu-rootfs/`), remise des
+  bits d'exécution sur `bin/`/`sbin/`.
+- **Shell invité détecté automatiquement** : `/bin/sh` (rootfs Linux) ou
+  `/system/bin/sh` (rootfs Android) au lieu de l'ancien chemin codé en dur.
+- **Messages d'erreur actionnables** : proot manquant (commandes `adb`
+  exactes), image introuvable, format non extractible, rootfs sans shell.
+- Nouvelles dépendances Rust : `tar 0.4`, `flate2 1` (backend pur Rust).
+- Tests : 25/25 (`cargo test`), dont 5 nouveaux sur l'extraction.
 
 ## Nouveautés v1.2.1
 

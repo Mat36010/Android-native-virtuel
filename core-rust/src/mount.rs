@@ -153,7 +153,11 @@ pub fn build_proot_args(instance_root: &Path, cfg: &InstanceConfig) -> Result<Ve
 /// Script shell exécuté via `su` en mode root. Les montages `--bind` sont
 /// réalisés dans un namespace de montage dédié (`unshare -m`) afin de ne
 /// jamais polluer le namespace de l'hôte ; un échec d'`unshare` est fatal.
-pub fn build_root_script(instance_root: &Path, cfg: &InstanceConfig) -> Result<String> {
+pub fn build_root_script(
+    instance_root: &Path,
+    cfg: &InstanceConfig,
+    shell: &str,
+) -> Result<String> {
     validate_shared_folders(&cfg.shared_folders)?;
     let rootfs = instance_root.join(config::ROOTFS_DIR_NAME);
     let rootfs_str = rootfs.display().to_string();
@@ -190,7 +194,7 @@ pub fn build_root_script(instance_root: &Path, cfg: &InstanceConfig) -> Result<S
             k = kernel_img.display()
         ));
     }
-    inner.push_str(&format!("exec chroot '{}' /system/bin/sh", rootfs_str));
+    inner.push_str(&format!("exec chroot '{}' '{}'", rootfs_str, shell));
 
     Ok(format!(
         "#!/system/bin/sh\nset -e\nROOTFS='{rootfs}'\nexport ROOTFS\nexec unshare -m sh -c '{inner}'\n",
@@ -310,11 +314,12 @@ mod tests {
             play_store: None,
             device_fingerprint: None,
         };
-        let script = build_root_script(Path::new("/data/run/inst-1"), &cfg).unwrap();
+        let script =
+            build_root_script(Path::new("/data/run/inst-1"), &cfg, "/bin/sh").unwrap();
         assert!(script.contains("unshare -m"));
         assert!(script.contains("mount --bind '"));
         assert!(script.contains("remount,ro,bind"));
-        assert!(script.contains("chroot '/data/run/inst-1/rootfs'"));
+        assert!(script.contains("chroot '/data/run/inst-1/rootfs' '/bin/sh'"));
     }
 
     #[test]
@@ -342,7 +347,7 @@ mod tests {
             play_store: None,
             device_fingerprint: None,
         };
-        let script = build_root_script(&instance_root, &cfg).unwrap();
+        let script = build_root_script(&instance_root, &cfg, "/bin/sh").unwrap();
         assert!(script.contains("mount --bind '"));
         assert!(script.contains("/boot/kernel.img'"));
         assert!(script.contains("remount,ro,bind '$ROOTFS/boot/kernel.img'"));
