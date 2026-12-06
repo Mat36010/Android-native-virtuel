@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.1.7 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.1.8 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -115,7 +115,9 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.7 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.7-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.7-arm64-v8a-debug.apk)
+- APK v1.1.8 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.8-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.8-arm64-v8a-debug.apk)
+  SHA-256 : `6e663a652fbf4eb08ef1df34fdc7490c0710c8e5092550bd3c6d12b10e1e1f22` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
 ## Design (v1.1.4)
@@ -140,6 +142,16 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.1.8
+
+- **SHA-256 automatique dans l'application** : cliquer sur les liens
+  prédéfinis du catalogue (« Ouvrir la page GSI + récupérer le SHA-256 »,
+  « Ouvrir LineageOS + récupérer le SHA-256 ») ou sur le bouton
+  « Récupérer le SHA-256 automatiquement » remplit le champ d'empreinte
+  depuis la source officielle (page GSI Google + fragment du nom de fichier,
+  API LineageOS v2, ou fichier `<url>.sha256` voisin). Le téléchargement
+  vérifie l'empreinte officielle même si le champ est laissé vide.
 
 ## Nouveautés v1.1.7
 

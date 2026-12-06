@@ -824,9 +824,37 @@ fun DownloadPickSection(
     var url by remember { mutableStateOf("") }
     var expectedSha by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var shaBusy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf<String?>(null) }
     var showPicker by remember { mutableStateOf(false) }
+
+    val fetchAutoSha: (Boolean, String) -> Unit = { openPage, pageUrl ->
+        if (openPage) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
+            }
+        }
+        val target = url.trim()
+        if (target.isBlank()) {
+            message = "Collez d'abord le lien direct du fichier pour r\u00e9cup\u00e9rer " +
+                "son SHA-256 automatiquement."
+        } else {
+            shaBusy = true
+            message = null
+            scope.launch {
+                val auto = withContext(Dispatchers.IO) { ShaResolver.resolve(target) }
+                shaBusy = false
+                if (auto != null) {
+                    expectedSha = auto.sha256
+                    message = "SHA-256 r\u00e9cup\u00e9r\u00e9 automatiquement (${auto.origin})."
+                } else {
+                    message = "SHA-256 introuvable automatiquement \u2014 v\u00e9rifiez l'URL " +
+                        "ou saisissez l'empreinte manuellement."
+                }
+            }
+        }
+    }
 
     val sourceLabel = when {
         customSource == "custom" -> "URL personnalisée"
@@ -918,26 +946,18 @@ fun DownloadPickSection(
                     "Page officielle des GSI (copiez-y le lien direct de l'image arm64) :",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(RomCatalog.AOSP_PAGE)),
-                        )
-                    }
-                }) { Text("Ouvrir developer.android.com \u2014 GSI releases") }
+                TextButton(
+                    onClick = { fetchAutoSha(true, RomCatalog.AOSP_PAGE) },
+                ) { Text("Ouvrir la page GSI + r\u00e9cup\u00e9rer le SHA-256") }
             }
             customSource == "catalog" && source == "lineage" -> {
                 Text(
                     "Page officielle des builds (choisissez votre appareil, copiez le lien direct) :",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(RomCatalog.LINEAGE_PAGE)),
-                        )
-                    }
-                }) { Text("Ouvrir download.lineageos.org") }
+                TextButton(
+                    onClick = { fetchAutoSha(true, RomCatalog.LINEAGE_PAGE) },
+                ) { Text("Ouvrir LineageOS + r\u00e9cup\u00e9rer le SHA-256") }
             }
             else -> {
                 Text(
@@ -958,11 +978,15 @@ fun DownloadPickSection(
         OutlinedTextField(
             value = expectedSha,
             onValueChange = { expectedSha = it },
-            label = { Text("SHA-256 attendu (optionnel)") },
+            label = { Text("SHA-256 attendu (auto si vide)") },
             singleLine = true,
-            enabled = !busy,
+            enabled = !busy && !shaBusy,
             modifier = Modifier.fillMaxWidth(),
         )
+        TextButton(
+            enabled = !busy && !shaBusy && url.isNotBlank(),
+            onClick = { fetchAutoSha(false, "") },
+        ) { Text(if (shaBusy) "R\u00e9cup\u00e9ration du SHA-256\u2026" else "R\u00e9cup\u00e9rer le SHA-256 automatiquement") }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(
                 enabled = url.isNotBlank() && !busy,
@@ -972,18 +996,25 @@ fun DownloadPickSection(
                     progress = 0f
                     scope.launch {
                         try {
+                            val auto = if (expectedSha.isBlank()) {
+                                withContext(Dispatchers.IO) { ShaResolver.resolve(url.trim()) }
+                            } else {
+                                null
+                            }
+                            val effectiveSha = auto?.sha256 ?: expectedSha
                             val result = withContext(Dispatchers.IO) {
                                 Downloader.downloadAndVerify(
                                     url = url.trim(),
                                     filesDir = filesDir,
                                     kind = kind,
-                                    expectedSha256 = expectedSha,
+                                    expectedSha256 = effectiveSha,
                                 ) { done, total ->
                                     if (total > 0) progress = done.toFloat() / total
                                 }
                             }
                             onSelected(result.file.absolutePath, sourceLabel)
-                            message = "OK : ${result.file.name} \u2014 SHA-256 ${result.sha256.take(12)}\u2026"
+                            message = "OK : ${result.file.name} \u2014 SHA-256 ${result.sha256.take(12)}\u2026" +
+                                if (auto != null) " (v\u00e9rifi\u00e9 contre l'empreinte officielle)" else ""
                         } catch (t: Throwable) {
                             message = "Échec : ${t.message ?: t.javaClass.simpleName}"
                         } finally {
@@ -1687,6 +1718,17 @@ fun VersionNotesDialog(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text(
+                    "v1.1.8",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 SHA-256 automatique : cliquer sur les liens pr\u00e9d\u00e9finis " +
+                        "(GSI Google / LineageOS) ou sur \u00ab R\u00e9cup\u00e9rer le SHA-256 \u00bb " +
+                        "remplit l'empreinte officielle et v\u00e9rifie le t\u00e9l\u00e9chargement.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "v1.1.7",
                     style = MaterialTheme.typography.titleSmall,
