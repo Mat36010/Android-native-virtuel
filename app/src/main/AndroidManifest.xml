@@ -12,6 +12,13 @@
         <package android:name="moe.shizuku.manager" />
         <package android:name="com.rosan.dhizuku" />
         <package android:name="com.shevery.app" />
+        <package android:name="com.hamondev.shevery" />
+
+        <!-- Navigateurs visibles pour les liens ACTION_VIEW https (deja try/catch cote Kotlin). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <application

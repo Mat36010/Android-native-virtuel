@@ -120,6 +120,31 @@ class MainActivity : ComponentActivity() {
         }
         BootLog.record("HomeRoot composé")
     }
+
+    override fun onResume() {
+        super.onResume()
+        BootLog.record("MainActivity.onResume")
+    }
+
+    override fun onPause() {
+        BootLog.record("MainActivity.onPause (TO_BACK si geste recents)")
+        super.onPause()
+    }
+
+    override fun onStop() {
+        BootLog.record("MainActivity.onStop")
+        super.onStop()
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        BootLog.record("MainActivity.onRestart")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        BootLog.record(if (hasFocus) "MainActivity.focus acquis" else "MainActivity.focus perdu")
+    }
 }
 
 /** Thème Noir AMOLED par défaut, bascule instantanée vers le Mode Clair. */
@@ -2004,6 +2029,20 @@ fun VersionNotesDialog(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text(
+                    "v1.1.12",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Traces de cycle de vie dans le diagnostic : onResume, " +
+                        "onPause (TO_BACK), onStop, onRestart et focus gagne/perdu " +
+                        "journalises [boot].\n" +
+                        "\u2022 Visibilite packages : Shevery com.hamondev.shevery + " +
+                        "intent https explicite (moins de BLOCKED AppsFilter pour " +
+                        "l'ouverture des liens).",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "v1.1.11",
                     style = MaterialTheme.typography.titleSmall,

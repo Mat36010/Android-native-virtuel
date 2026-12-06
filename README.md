@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.1.11 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.1.12 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -173,10 +173,11 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.11 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.11-arm64-v8a-debug.apk)
-- APK Vortex Inspector v1.0.2 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.2-debug.apk](releases/VortexInspector-v1.0.2-debug.apk)
-  SHA-256 : `6cf3e148d64ad262a89857bc6154da6b00990642fe63f4c8fbf00ea262eed768` —
+- APK v1.1.12 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.12-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.12-arm64-v8a-debug.apk)
+  SHA-256 : `902f04e3c0a629eea95c276a08cd71f8a2a960ec5982bccc7d210fd61ffc605f` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK Vortex Inspector v1.0.2 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.2-debug.apk](releases/VortexInspector-v1.0.2-debug.apk)
+  SHA-256 : `39576269b25af7b726458b92e506384b19e87015dc02327ed2f2af9546909784`.
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
 ## Design (v1.1.4)
@@ -201,6 +202,27 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.1.12
+
+- **Hooks de cycle de vie** : `onResume` / `onPause` (avec repère TO_BACK),
+  `onStop`, `onRestart` et `onWindowFocusChanged` sont journalisés dans le
+  buffer `[boot]` — le diagnostic montre précisément le moment du passage en
+  arrière-plan (TO_BACK / recents) et des pertes de focus.
+- **Visibilité packages (AppsFilter / Android 11+)** : ajout de la visibilité
+  Shevery `com.hamondev.shevery` (ID actuel du fork, l'ancien
+  `com.shevery.app` reste déclaré) et d'un `<intent>` `ACTION_VIEW https`
+  explicite pour l'ouverture des liens (pages GSI, GitHub, enregistrement
+  Google) — les appels `startActivity` étaient déjà protégés par
+  `runCatching` ; aucun `QUERY_ALL_PACKAGES`, aucune énumération de
+  packages.
+- **Splash / untrusted touch** : audit confirmé — l'application ne crée
+  aucune fenêtre overlay ni flag `NOT_TOUCHABLE` ; la fenêtre « Splash
+  Screen » bloquant les touches est le splash système Android 12+ pendant
+  le chargement de `libcore_rust.so`. L'attribut public
+  `windowSplashScreenBehavior` n'étant pas validable par AAPT2 avec le SDK
+  34, aucune dépendance supplémentaire n'a été ajoutée ; les hooks de cycle
+  de vie permettent de corréler précisément les touch perdus avec le splash.
 
 ## Nouveautés v1.1.11
 
