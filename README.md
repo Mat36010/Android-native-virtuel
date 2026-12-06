@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.2.3 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.2.4 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -173,6 +173,9 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
+- APK v1.2.4 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.4-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.4-arm64-v8a-debug.apk)
+  SHA-256 : `68e10d8ea86524c773180006f4b1930b2379603bde3fbfe9d4c09b4ece1da8ca` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK v1.2.3 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.3-arm64-v8a-debug.apk)
   SHA-256 : `f46dc8a89fa400bc3c913115c6e04379d69af849c2728eece25f00b74058bd5c` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
@@ -211,6 +214,22 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.2.4
+
+- **Versions prédéfinies dans le catalogue et l'assistant** :
+  - *Google AOSP* : choix précis de la version (Android 15 QPR2, Android 16,
+    Android 17 QPR3 bêta — en variante GMS « Play Store intégré » ou AOSP
+    pur), avec **URL directe officielle et SHA-256 rempli automatiquement**
+    (vérification d'intégrité systématique au téléchargement).
+  - *LineageOS* : choix de la version (22.1, 21.0) via gabarit d'URL par
+    appareil (`<appareil>` / `<date>` à remplacer, lien vers la page officielle).
+  - *Personnalisée* : inchangée (URL directe + SHA-256 optionnel, import local).
+- **Barres de défilement visibles** sur toutes les zones défilantes : accueil,
+  catalogue ROMs & Kernels, console de logs, vue Diagnostic et modale
+  « Nouvelle instance » (pouce fin, Material You, invisible si inutile).
+- **Thème à 3 choix** : Sombre (AMOLED), Clair ou Système — sélecteur dans
+  l'en-tête, choix **persisté** entre les lancements (défaut : Sombre).
 
 ## Nouveautés v1.2.3
 

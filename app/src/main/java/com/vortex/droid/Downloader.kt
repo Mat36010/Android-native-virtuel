@@ -12,6 +12,16 @@ data class RomSource(
     val url: String,
 )
 
+/** Version prédéfinie du catalogue : libellé affiché, URL directe (ou
+ *  gabarit contenant des champs <appareil>/<date>) et empreinte SHA-256
+ *  officielle (vide = vérification manuelle optionnelle). */
+data class RomRelease(
+    val label: String,
+    val url: String,
+    val sha256: String,
+    val page: String,
+)
+
 data class DownloadResult(
     val file: File,
     val sha256: String,
@@ -32,6 +42,65 @@ object RomCatalog {
     const val AOSP_TEMPLATE = "https://dl.google.com/developers/android/<release>/images/gsi/<fichier>.zip"
     const val LINEAGE_PAGE = "https://download.lineageos.org"
     const val LINEAGE_TEMPLATE = "https://mirror.lineageos.org/full/<appareil>/<fichier>.zip"
+
+    /** Version d'Android (15 QPR2) : GSI GMS (Play Store intégré). */
+    const val AOSP_15_QPR2_GMS_URL =
+        "https://dl.google.com/developers/android/vic/images/gsi/gsi_gms_arm64-exp-BP11.241210.004-12926906-3af5521f.zip"
+    const val AOSP_15_QPR2_GMS_SHA =
+        "3af5521f160537f88d2d5fab33e119eb4c32f8185ef788e7fffc1fa0e3713ec9"
+
+    /** Version d'Android (15 QPR2) : GSI AOSP pur. */
+    const val AOSP_15_QPR2_URL =
+        "https://dl.google.com/developers/android/vic/images/gsi/aosp_arm64-exp-BP11.241210.004-12926906-ac28fd4c.zip"
+    const val AOSP_15_QPR2_SHA =
+        "ac28fd4c189d1521c56b542a6391190f55d7059d8ebbc98d0eb817b058c76137"
+
+    /** Version d'Android 16 (baklava) : GSI GMS (Play Store intégré). */
+    const val AOSP_16_GMS_URL =
+        "https://dl.google.com/developers/android/baklava/images/gsi/gsi_gms_arm64-exp-BP2A.250605.031.A3-13578795-38e52cb0.zip"
+    const val AOSP_16_GMS_SHA =
+        "38e52cb0a3331a5ee0c653a4da2401ce74598a955acbd00aa85b6326036154c5"
+
+    /** Version d'Android 16 (baklava) : GSI AOSP pur. */
+    const val AOSP_16_URL =
+        "https://dl.google.com/developers/android/baklava/images/gsi/aosp_arm64-exp-BP2A.250605.031.A3-13578795-82277143.zip"
+    const val AOSP_16_SHA =
+        "8227714351abe504eb27920d0e95c1b672722d2b7c9c9610dad2aee768624add"
+
+    /** Version d'Android 17 QPR3 (bêta) : GSI GMS. */
+    const val AOSP_17_QPR3_GMS_URL =
+        "https://dl.google.com/developers/android/cinnamonbun/images/gsi/gsi_gms_arm64-exp-DP11.261109.008-17035420-b08ce6a3.zip"
+    const val AOSP_17_QPR3_GMS_SHA =
+        "b08ce6a3fd9ff0285f4d0cd59777bb211336d80be243ef284f94d6b5be5bcfa8"
+
+    /** Version d'Android 17 QPR3 (bêta) : GSI AOSP pur. */
+    const val AOSP_17_QPR3_URL =
+        "https://dl.google.com/developers/android/cinnamonbun/images/gsi/aosp_arm64-exp-DP11.261109.008-17035420-a06d64a4.zip"
+    const val AOSP_17_QPR3_SHA =
+        "a06d64a4e534c4d73c8efeeb06e03d90dfbbde991fc26ec9fb429c88da44a7b9"
+
+    /** Gabarits LineageOS : les builds étant propres à chaque appareil,
+     *  l'URL contient les champs <appareil> et <date> à remplacer. */
+    const val LINEAGE_22_1_TEMPLATE =
+        "https://mirror.lineageos.org/full/<appareil>/lineage-22.1-<date>-signed.zip"
+    const val LINEAGE_21_TEMPLATE =
+        "https://mirror.lineageos.org/full/<appareil>/lineage-21.0-<date>-signed.zip"
+
+    /** Versions AOSP prédéfinies (URL directe + SHA-256 officiel). */
+    val AOSP_RELEASES: List<RomRelease> = listOf(
+        RomRelease("Android 15 QPR2 (GMS)", AOSP_15_QPR2_GMS_URL, AOSP_15_QPR2_GMS_SHA, AOSP_PAGE),
+        RomRelease("Android 15 QPR2", AOSP_15_QPR2_URL, AOSP_15_QPR2_SHA, AOSP_PAGE),
+        RomRelease("Android 16 (GMS)", AOSP_16_GMS_URL, AOSP_16_GMS_SHA, AOSP_PAGE),
+        RomRelease("Android 16", AOSP_16_URL, AOSP_16_SHA, AOSP_PAGE),
+        RomRelease("Android 17 QPR3 bêta (GMS)", AOSP_17_QPR3_GMS_URL, AOSP_17_QPR3_GMS_SHA, AOSP_PAGE),
+        RomRelease("Android 17 QPR3 bêta", AOSP_17_QPR3_URL, AOSP_17_QPR3_SHA, AOSP_PAGE),
+    )
+
+    /** Versions LineageOS prédéfinies (gabarits par appareil). */
+    val LINEAGE_RELEASES: List<RomRelease> = listOf(
+        RomRelease("LineageOS 22.1", LINEAGE_22_1_TEMPLATE, "", LINEAGE_PAGE),
+        RomRelease("LineageOS 21.0", LINEAGE_21_TEMPLATE, "", LINEAGE_PAGE),
+    )
 }
 
 

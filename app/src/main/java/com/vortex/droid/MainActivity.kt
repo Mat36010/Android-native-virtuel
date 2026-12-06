@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,11 +28,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
@@ -53,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -77,8 +81,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vortex.droid.ui.AppTheme
+import com.vortex.droid.ui.LazyVerticalScrollbar
 import com.vortex.droid.ui.StatusOk
 import com.vortex.droid.ui.StatusOff
+import com.vortex.droid.ui.ThemeMode
+import com.vortex.droid.ui.VerticalScrollbar
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -86,6 +93,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val AppCardShape = RoundedCornerShape(24.dp)
+
+private const val THEME_PREFS = "vortexdroid"
+private const val THEME_KEY = "theme_mode"
 
 private enum class AppTab(val label: String, val icon: ImageVector) {
     Accueil("Accueil", Icons.Filled.Home),
@@ -152,8 +162,22 @@ class MainActivity : ComponentActivity() {
 /** Thème Noir AMOLED par défaut, bascule instantanée vers le Mode Clair. */
 @Composable
 fun HomeRoot() {
-    var darkMode by remember { mutableStateOf(true) }
     val context = LocalContext.current
+    var themeMode by remember {
+        mutableStateOf(
+            runCatching {
+                ThemeMode.fromKey(
+                    context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
+                        .getString(THEME_KEY, null),
+                )
+            }.getOrDefault(ThemeMode.Dark),
+        )
+    }
+    val darkMode = when (themeMode) {
+        ThemeMode.Dark -> true
+        ThemeMode.Light -> false
+        ThemeMode.System -> isSystemInDarkTheme()
+    }
     var crashReport by remember {
         mutableStateOf(runCatching { CrashRecorder.pendingReport(context) }.getOrNull())
     }
@@ -166,8 +190,14 @@ fun HomeRoot() {
     }
     AppTheme(darkTheme = darkMode) {
         HomeScreen(
-            darkMode = darkMode,
-            onToggleTheme = { darkMode = !darkMode },
+            themeMode = themeMode,
+            onPickTheme = { mode ->
+                themeMode = mode
+                runCatching {
+                    context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(THEME_KEY, mode.key).apply()
+                }
+            },
         )
         crashReport?.let { report ->
             CrashReportDialog(
@@ -194,12 +224,14 @@ fun CrashReportDialog(report: String, alreadyCopied: Boolean, onDismiss: () -> U
         onDismissRequest = onDismiss,
         title = { Text("Diagnostic — erreur au démarrage") },
         text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            val crashScroll = rememberScrollState()
+            Box {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(crashScroll),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 Text(
                     if (alreadyCopied) {
                         "Le rapport complet est déjà copié dans le presse-papiers — " +
@@ -227,6 +259,8 @@ fun CrashReportDialog(report: String, alreadyCopied: Boolean, onDismiss: () -> U
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                }
+                VerticalScrollbar(crashScroll, Modifier.matchParentSize())
             }
         },
         confirmButton = {
@@ -241,7 +275,7 @@ fun CrashReportDialog(report: String, alreadyCopied: Boolean, onDismiss: () -> U
 }
 
 @Composable
-fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
+fun HomeScreen(themeMode: ThemeMode, onPickTheme: (ThemeMode) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var tab by remember { mutableStateOf(0) }
@@ -377,8 +411,8 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
             AppHeader(
                 version = BuildConfig.VERSION_NAME,
                 rootAvailable = rootAvailable,
-                darkMode = darkMode,
-                onToggleTheme = onToggleTheme,
+                themeMode = themeMode,
+                onPickTheme = onPickTheme,
             )
             Box(modifier = Modifier.fillMaxSize()) {
                 when (tab) {
@@ -451,9 +485,10 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
 fun AppHeader(
     version: String,
     rootAvailable: Boolean,
-    darkMode: Boolean,
-    onToggleTheme: () -> Unit,
+    themeMode: ThemeMode,
+    onPickTheme: (ThemeMode) -> Unit,
 ) {
+    var showThemeDialog by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -472,10 +507,14 @@ fun AppHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            IconButton(onClick = onToggleTheme) {
+            IconButton(onClick = { showThemeDialog = true }) {
                 Icon(
-                    if (darkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                    contentDescription = if (darkMode) "Mode clair" else "Mode sombre",
+                    when (themeMode) {
+                        ThemeMode.Dark -> Icons.Filled.DarkMode
+                        ThemeMode.Light -> Icons.Filled.LightMode
+                        ThemeMode.System -> Icons.Filled.BrightnessAuto
+                    },
+                    contentDescription = "Th\u00e8me : ${themeMode.label}",
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -511,6 +550,39 @@ fun AppHeader(
             )
         }
     }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            title = { Text("Th\u00e8me") },
+            text = {
+                Column {
+                    ThemeMode.entries.forEach { mode ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            RadioButton(
+                                selected = themeMode == mode,
+                                onClick = {
+                                    onPickTheme(mode)
+                                    showThemeDialog = false
+                                },
+                            )
+                            Text(
+                                mode.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) { Text("Fermer") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -528,10 +600,12 @@ fun HomeTab(
     onInstallApk: (String) -> Unit,
     onGsf: (String) -> Unit,
 ) {
+    val homeScroll = rememberScrollState()
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(homeScroll)
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -591,6 +665,8 @@ fun HomeTab(
         }
 
         Spacer(Modifier.height(16.dp))
+    }
+    VerticalScrollbar(homeScroll, Modifier.matchParentSize())
     }
 }
 
@@ -900,10 +976,12 @@ fun InstanceRow(
 
 @Composable
 fun RomsTab() {
+    val romsScroll = rememberScrollState()
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(romsScroll)
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -924,6 +1002,8 @@ fun RomsTab() {
         RomManagerPanel(kind = DownloadKind.Rom, onSelect = null)
         RomManagerPanel(kind = DownloadKind.Kernel, onSelect = null)
         Spacer(Modifier.height(16.dp))
+    }
+    VerticalScrollbar(romsScroll, Modifier.matchParentSize())
     }
 }
 
@@ -1035,9 +1115,22 @@ fun DownloadPickSection(
         when {
             customSource == "catalog" && source == "aosp" -> {
                 Text(
-                    "Page officielle des GSI (copiez-y le lien direct de l'image arm64) :",
+                    "Version d'Android (GSI arm64 officielle) :",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                RomCatalog.AOSP_RELEASES.forEach { release ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            release.label,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = {
+                            url = release.url
+                            expectedSha = release.sha256
+                        }) { Text("Utiliser") }
+                    }
+                }
                 TextButton(onClick = {
                     runCatching {
                         context.startActivity(
@@ -1048,9 +1141,22 @@ fun DownloadPickSection(
             }
             customSource == "catalog" && source == "lineage" -> {
                 Text(
-                    "Page officielle des builds (choisissez votre appareil, copiez le lien direct) :",
+                    "Version de LineageOS (remplacez <appareil> et <date> dans l'URL) :",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                RomCatalog.LINEAGE_RELEASES.forEach { release ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            release.label,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = {
+                            url = release.url
+                            expectedSha = ""
+                        }) { Text("Utiliser") }
+                    }
+                }
                 TextButton(onClick = {
                     runCatching {
                         context.startActivity(
@@ -1175,7 +1281,14 @@ fun CreateInstanceDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nouvelle instance") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val modalScroll = rememberScrollState()
+            Box {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 560.dp)
+                        .verticalScroll(modalScroll),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1382,6 +1495,8 @@ fun CreateInstanceDialog(
                 shareHint?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
+                }
+                VerticalScrollbar(modalScroll, Modifier.matchParentSize())
             }
         },
         confirmButton = {
@@ -1458,6 +1573,76 @@ fun RomManagerPanel(
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            if (kind == DownloadKind.Rom) {
+                Text(
+                    "Versions officielles pr\u00e9d\u00e9finies :",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                (RomCatalog.AOSP_RELEASES + RomCatalog.LINEAGE_RELEASES).forEach { release ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(release.label, style = MaterialTheme.typography.bodySmall)
+                            if (release.sha256.isNotBlank()) {
+                                Text(
+                                    "SHA-256 : ${release.sha256.take(16)}\u2026",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        TextButton(
+                            enabled = busyUrl == null,
+                            onClick = {
+                                if (release.sha256.isBlank()) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(release.page)),
+                                        )
+                                    }
+                                } else {
+                                    busyUrl = release.url
+                                    message = null
+                                    progress = 0f
+                                    scope.launch {
+                                        try {
+                                            val result = withContext(Dispatchers.IO) {
+                                                Downloader.downloadAndVerify(
+                                                    url = release.url,
+                                                    filesDir = filesDir,
+                                                    kind = kind,
+                                                    expectedSha256 = release.sha256,
+                                                ) { done, total ->
+                                                    if (total > 0) {
+                                                        progress = done.toFloat() / total
+                                                    }
+                                                }
+                                            }
+                                            downloaded = Downloader.listDownloaded(filesDir, kind)
+                                            message = "OK : ${result.file.name} (SHA-256 v\u00e9rifi\u00e9)"
+                                        } catch (t: Throwable) {
+                                            message =
+                                                "\u00c9chec : ${t.message ?: t.javaClass.simpleName}"
+                                        } finally {
+                                            busyUrl = null
+                                        }
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(
+                                if (release.sha256.isBlank()) {
+                                    "Ouvrir la page"
+                                } else {
+                                    "T\u00e9l\u00e9charger"
+                                },
+                            )
+                        }
+                    }
+                }
             }
 
             if (sources.isNotEmpty()) {
@@ -1700,11 +1885,14 @@ fun ConsoleTab(
                         )
                     }
                 } else {
+                    val diagScroll = rememberLazyListState()
+                    Box {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
+                        state = diagScroll,
                     ) {
                         items(diagLines.size) { index ->
                             Text(
@@ -1720,6 +1908,8 @@ fun ConsoleTab(
                                 },
                             )
                         }
+                    }
+                    LazyVerticalScrollbar(diagScroll, Modifier.matchParentSize())
                     }
                 }
             }
@@ -1764,11 +1954,14 @@ fun ConsoleTab(
                     )
                 }
             } else {
+                val consoleScroll = rememberLazyListState()
+                Box {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
+                    state = consoleScroll,
                 ) {
                     items(lines.size) { index ->
                         Text(
@@ -1778,6 +1971,8 @@ fun ConsoleTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    }
+                    LazyVerticalScrollbar(consoleScroll, Modifier.matchParentSize())
                 }
             }
         }

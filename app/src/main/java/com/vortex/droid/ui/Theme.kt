@@ -77,9 +77,24 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 /**
- * Thème de l'application : suit strictement le mode système (clair/sombre),
- * applique les palettes Material You (White Mode) / Dark AMOLED et adapte
- * la barre de statut en conséquence. Aucune bascule manuelle.
+ * Thème de l'application : Sombre (AMOLED), Clair ou Système. Le choix est
+ * persisté dans les SharedPreferences ; par défaut : Sombre.
+ */
+enum class ThemeMode(val key: String, val label: String) {
+    Dark("dark", "Sombre"),
+    Light("light", "Clair"),
+    System("system", "Système"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): ThemeMode =
+            entries.firstOrNull { it.key == key } ?: Dark
+    }
+}
+
+/**
+ * Thème de l'application : applique les palettes Material You (White Mode) /
+ * Dark AMOLED selon [darkTheme] et adapte la barre de statut en conséquence.
  */
 @Composable
 fun AppTheme(
