@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.2.6 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.2.7 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -173,6 +173,9 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
+- APK v1.2.7 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.7-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.7-arm64-v8a-debug.apk)
+  SHA-256 : `b6fd402a7036f53bcc5ec7d3495e52f1cbbe6da287ffe37130b578d810b88d1b` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK v1.2.6 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.6-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.6-arm64-v8a-debug.apk)
   SHA-256 : `2d90abe5d8711d885e65e8452c71b3c07e301476dc60f0a2bad3a69bf565def5` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
@@ -220,6 +223,31 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.2.7
+
+- **Automatisation complète du root (mode `Root (Kernel)`)** — nouveau module
+  Rust `rootauto.rs` exposé via JNI :
+  - Machine à états `Idle` / `ResolvingKernel` / `InjectingRoot` / `Ready` /
+    `Error(reason)` visible dans la console (logs `[rootauto]`) et côté Kotlin.
+  - Résolution automatique de la cible : `kernel_path` de l'instance
+    (catalogue / URL personnalisée / import local), sinon image déjà injectée
+    lors d'une préparation précédente (persistée).
+  - Validation du checksum SHA-256 de l'image kernel quand disponible
+    (champ `kernel_sha256` de la config, calculé automatiquement à la
+    sélection du kernel).
+  - Injection persistante : l'image validée est copiée dans
+    `<filesDir>/run/<id>/kernel/kernel.img` (stockage non volatile, espace
+    privé uniquement — jamais `/system` ni `/data` de l'hôte) et ré-appliquée
+    en lecture seule à chaque démarrage.
+  - Replis propres avec message clair : `su`/chroot si le kernel manque ou
+    qu'un checksum est invalide, `proot` sans root si `su` est indisponible,
+    erreur explicite si aucun repli n'existe. L'état et la stratégie sont
+    persistés dans `<filesDir>/run/<id>/rootauto.json`.
+  - Préparation automatique à la **création** (mode kernel) et à **chaque
+    démarrage** d'instance ; `createInstanceFromConfig` renvoie désormais
+    l'instance créée en JSON (les 13 autres symboles JNI sont inchangés).
+
 
 ## Nouveautés v1.2.6
 

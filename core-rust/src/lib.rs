@@ -9,4 +9,5 @@ pub mod ffi;
 pub mod hw;
 pub mod instance;
 pub mod mount;
+pub mod rootauto;
 pub mod runtime;

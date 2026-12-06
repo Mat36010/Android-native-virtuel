@@ -12,11 +12,14 @@ use jni::sys::{jboolean, jint, jstring};
 use jni::JNIEnv;
 
 use crate::bridge;
+use crate::config;
 use crate::error::{CoreError, Result};
 use crate::hw;
 use crate::instance::{
     HwProfile, InstanceConfig, InstanceState, InstanceStore, RootMode,
 };
+use crate::mount;
+use crate::rootauto;
 use crate::runtime::RuntimeManager;
 
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -74,6 +77,8 @@ struct ConfigInput {
     kernel_path: Option<String>,
     #[serde(default)]
     kernel_source: Option<String>,
+    #[serde(default)]
+    kernel_sha256: Option<String>,
     #[serde(default)]
     root_impl: Option<crate::instance::RootImpl>,
     #[serde(default)]
@@ -211,6 +216,7 @@ fn create_instance(
         shared_folders,
         kernel_path: None,
         kernel_source: None,
+        kernel_sha256: None,
         root_impl: None,
         bridge_backend: None,
         play_store: None,
@@ -225,16 +231,22 @@ pub extern "system" fn Java_com_vortex_droid_NativeBridge_createInstanceFromConf
     mut env: JNIEnv,
     _class: JClass,
     config_json: JString,
-) {
-    if let Err(e) = create_instance_from_config(&mut env, &config_json) {
-        throw(&mut env, e);
+) -> jstring {
+    match create_instance_from_config(&mut env, &config_json) {
+        Ok(s) => s,
+        Err(e) => {
+            throw(&mut env, e);
+            std::ptr::null_mut()
+        }
     }
 }
 
 /// Création via un JSON de configuration complet (nom, image, mode root
 /// y compris `kernel`, profil, dossiers partagés, kernel_path optionnel).
 /// Extension v1.1 : l'ancienne API `createInstance(...)` reste inchangée.
-fn create_instance_from_config(env: &mut JNIEnv, config_json: &JString) -> Result<()> {
+/// Extension v1.2.7 : renvoie l'instance créée en JSON (id exploitable
+/// immédiatement côté Kotlin pour enchaîner la préparation root auto).
+fn create_instance_from_config(env: &mut JNIEnv, config_json: &JString) -> Result<jstring> {
     let store = InstanceStore::new(data_dir()?)?;
     let json = get_string(env, config_json)?;
     let input: ConfigInput = serde_json::from_str(&json)?;
@@ -247,13 +259,14 @@ fn create_instance_from_config(env: &mut JNIEnv, config_json: &JString) -> Resul
         shared_folders: input.shared_folders,
         kernel_path: input.kernel_path,
         kernel_source: input.kernel_source,
+        kernel_sha256: input.kernel_sha256,
         root_impl: input.root_impl,
         bridge_backend: input.bridge_backend,
         play_store: input.play_store,
         device_fingerprint: input.device_fingerprint,
     };
-    let _instance = store.create(config)?;
-    Ok(())
+    let instance = store.create(config)?;
+    to_jstring(env, &serde_json::to_string(&instance)?)
 }
 
 #[no_mangle]
@@ -458,6 +471,67 @@ fn bridge_send(env: &mut JNIEnv, id: &JString, command_json: &JString) -> Result
     drop(fallback_logs);
     let response = bridge::BridgeResponse { ok, output };
     to_jstring(env, &serde_json::to_string(&response)?)
+}
+
+// ---------------------------------------------------------------------------
+// Automatisation du root (extension v1.2.7)
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_rootAutoPrepare(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) -> jstring {
+    match root_auto_prepare(&mut env, &id) {
+        Ok(s) => s,
+        Err(e) => {
+            throw(&mut env, e);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Lance la préparation root auto (résolution kernel, validation checksum,
+/// injection persistante, choix du repli) et renvoie le statut JSON.
+fn root_auto_prepare(env: &mut JNIEnv, id: &JString) -> Result<jstring> {
+    let id = get_string(env, id)?;
+    let data_dir = data_dir()?;
+    let store = InstanceStore::new(data_dir)?;
+    let instance = store.load(&id)?;
+    let instance_root = mount::prepare_instance_dirs(data_dir, &id)?;
+    let status = rootauto::prepare(
+        &instance,
+        &instance_root,
+        crate::runtime::root_available(),
+        mount::find_proot().is_some(),
+    );
+    rootauto::save_status(&instance_root, &status)?;
+    to_jstring(env, &serde_json::to_string(&status)?)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_vortex_droid_NativeBridge_rootAutoStatus(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) -> jstring {
+    match root_auto_status(&mut env, &id) {
+        Ok(s) => s,
+        Err(e) => {
+            throw(&mut env, e);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Statut persistant de l'automatisation root (`Idle` si jamais préparée).
+fn root_auto_status(env: &mut JNIEnv, id: &JString) -> Result<jstring> {
+    let id = get_string(env, id)?;
+    let data_dir = data_dir()?;
+    let instance_root = data_dir.join(config::RUN_DIR_NAME).join(&id);
+    let status = rootauto::load_status(&instance_root);
+    to_jstring(env, &serde_json::to_string(&status)?)
 }
 
 #[cfg(test)]

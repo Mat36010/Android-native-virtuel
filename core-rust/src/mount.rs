@@ -167,7 +167,9 @@ pub fn build_root_script(
         ));
     }
 
-    let kernel_img = instance_root.join("kernel").join("kernel.img");
+    let kernel_img = instance_root
+        .join(config::KERNEL_DIR_NAME)
+        .join(config::KERNEL_IMAGE_NAME);
 
     let mut inner = String::from("set -e; ");
     for folder in cfg.shared_folders.iter() {
@@ -258,6 +260,7 @@ mod tests {
             )],
             kernel_path: None,
             kernel_source: None,
+            kernel_sha256: None,
             root_impl: None,
             bridge_backend: None,
             play_store: None,
@@ -309,6 +312,7 @@ mod tests {
             )],
             kernel_path: None,
             kernel_source: None,
+            kernel_sha256: None,
             root_impl: None,
             bridge_backend: None,
             play_store: None,
@@ -342,6 +346,7 @@ mod tests {
             shared_folders: vec![],
             kernel_path: Some(instance_root.join("kernel/kernel.img").display().to_string()),
             kernel_source: Some("fichier local".into()),
+            kernel_sha256: None,
             root_impl: None,
             bridge_backend: None,
             play_store: None,
@@ -369,6 +374,7 @@ mod tests {
             )],
             kernel_path: None,
             kernel_source: None,
+            kernel_sha256: None,
             root_impl: None,
             bridge_backend: None,
             play_store: None,

@@ -11,8 +11,8 @@ android {
         applicationId = "com.vortex.droid"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "1.2.6"
+        versionCode = 22
+        versionName = "1.2.7"
         ndk {
             abiFilters += "arm64-v8a"
         }

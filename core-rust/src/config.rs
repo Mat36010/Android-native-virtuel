@@ -24,6 +24,12 @@ pub const SHARED_DIR_NAME: &str = "shared";
 /// Sous-répertoire des fichiers de log persistés.
 pub const LOGS_DIR_NAME: &str = "logs";
 
+/// Sous-répertoire de l'image kernel injectée (mode Root (Kernel)).
+pub const KERNEL_DIR_NAME: &str = "kernel";
+
+/// Nom de fichier de l'image kernel injectée.
+pub const KERNEL_IMAGE_NAME: &str = "kernel.img";
+
 /// Emplacements où chercher le binaire `proot` (mode sans root).
 pub const PROOT_CANDIDATES: &[&str] = &["/data/local/tmp/proot", "/system/bin/proot"];
 

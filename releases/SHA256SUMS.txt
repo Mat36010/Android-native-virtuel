@@ -19,3 +19,4 @@ f46dc8a89fa400bc3c913115c6e04379d69af849c2728eece25f00b74058bd5c  VibeContainer-
 68e10d8ea86524c773180006f4b1930b2379603bde3fbfe9d4c09b4ece1da8ca  VortexDroid-v1.2.4-arm64-v8a-debug.apk
 5a081f6338c0ded4d91b10e02dcaf24c0aef0bf1d25b0e3273413a07b1d3a8cb  VortexDroid-v1.2.5-arm64-v8a-debug.apk
 2d90abe5d8711d885e65e8452c71b3c07e301476dc60f0a2bad3a69bf565def5  VortexDroid-v1.2.6-arm64-v8a-debug.apk
+b6fd402a7036f53bcc5ec7d3495e52f1cbbe6da287ffe37130b578d810b88d1b  VortexDroid-v1.2.7-arm64-v8a-debug.apk

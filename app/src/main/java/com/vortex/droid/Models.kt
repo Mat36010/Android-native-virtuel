@@ -68,6 +68,7 @@ data class InstanceUi(
     val running: Boolean,
     val kernelPath: String?,
     val kernelSource: String?,
+    val kernelSha256: String?,
     val rootImpl: String?,
     val bridgeBackend: String?,
     val playStore: Boolean,
@@ -153,6 +154,7 @@ fun parseInstances(json: String): List<InstanceUi> {
             running = obj.optString("state") == "running",
             kernelPath = config.optString("kernel_path").ifBlank { null },
             kernelSource = config.optString("kernel_source").ifBlank { null },
+            kernelSha256 = config.optString("kernel_sha256").ifBlank { null },
             rootImpl = config.optString("root_impl").ifBlank { null },
             bridgeBackend = config.optString("bridge_backend").ifBlank { null },
             playStore = config.optBoolean("play_store", false),
@@ -169,6 +171,7 @@ fun instanceConfigJson(
     folders: List<SharedFolder>,
     kernelPath: String?,
     kernelSource: String? = null,
+    kernelSha256: String? = null,
     rootImpl: String? = null,
     bridgeBackend: String? = null,
     playStore: Boolean = false,
@@ -186,6 +189,9 @@ fun instanceConfigJson(
         obj.put("kernel_path", kernelPath)
         if (!kernelSource.isNullOrBlank()) {
             obj.put("kernel_source", kernelSource)
+        }
+        if (!kernelSha256.isNullOrBlank()) {
+            obj.put("kernel_sha256", kernelSha256)
         }
     }
     if (!rootImpl.isNullOrBlank() && rootImpl != "auto") {

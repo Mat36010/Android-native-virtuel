@@ -18,6 +18,7 @@ use crate::hw::cpu::SocVendor;
 use crate::hw::HardwareReport;
 use crate::instance::{Backend, HwProfile, Instance, RootImpl, RootMode};
 use crate::mount;
+use crate::rootauto;
 
 struct RunningInstance {
     child: Child,
@@ -56,12 +57,28 @@ impl RuntimeManager {
         let mut warnings = Vec::new();
         ensure_rootfs(instance, &rootfs, &mut warnings)?;
         let shell = guest_shell(&rootfs)?;
+        let auto = rootauto::prepare(
+            instance,
+            &instance_root,
+            root_available(),
+            mount::find_proot().is_some(),
+        );
+        warnings.push(format!(
+            "[rootauto] étape: {}, stratégie: {}",
+            auto.step.as_str(),
+            auto.strategy
+                .map(|s| serde_json::to_string(&s).unwrap_or_default())
+                .unwrap_or_else(|| "aucune".to_string()),
+        ));
+        if let Some(m) = &auto.message {
+            warnings.push(format!("[rootauto] {}", m));
+        }
         if instance.config.root_mode == RootMode::Kernel {
             log_kernel_support(&instance.config, &instance_root, &mut warnings);
         }
         let _bridge_selection = bridge::log_instance_bridge(&instance.config, &mut warnings);
         mount::log_shared_folders(&instance.config, &mut warnings);
-        let mut command = build_command(instance, &instance_root, &shell)?;
+        let mut command = build_command(instance, &instance_root, &shell, &auto)?;
         apply_gpu_env(&mut command, instance.config.hw_profile, hw, &mut warnings);
         command
             .stdout(Stdio::piped())
@@ -407,42 +424,58 @@ fn guest_shell(rootfs: &Path) -> Result<String> {
     ))
 }
 
-fn build_command(instance: &Instance, instance_root: &Path, shell: &str) -> Result<Command> {
+fn build_command(
+    instance: &Instance,
+    instance_root: &Path,
+    shell: &str,
+    auto: &rootauto::Status,
+) -> Result<Command> {
     match instance.config.root_mode {
-        RootMode::NonRoot => {
-            let proot = mount::find_proot().ok_or_else(|| {
-                CoreError::Unsupported(
-                    "binaire proot introuvable (/data/local/tmp/proot); sans root, \
-                     installez-le une fois depuis un ordinateur : `adb push proot-arm64 \
-                     /data/local/tmp/proot` puis `adb shell chmod 755 /data/local/tmp/proot`"
-                        .to_string(),
-                )
-            })?;
-            let args = mount::build_proot_args(instance_root, &instance.config)?;
-            let mut command = Command::new(proot);
-            for arg in args {
-                command.arg(arg);
+        RootMode::NonRoot => proot_command(instance, instance_root, shell),
+        RootMode::Root | RootMode::Kernel => match auto.strategy {
+            Some(rootauto::Strategy::SuChroot) | Some(rootauto::Strategy::KernelImage) => {
+                if !root_available() {
+                    return Err(CoreError::Unsupported(
+                        "root (su) devenu indisponible entre la préparation et le démarrage"
+                            .to_string(),
+                    ));
+                }
+                let script = mount::build_root_script(instance_root, &instance.config, shell)?;
+                let script_path = instance_root.join("run.sh");
+                std::fs::write(&script_path, script)?;
+                let mut command = Command::new("su");
+                command
+                    .args(["-mm", "-c"])
+                    .arg(format!("sh '{}'", script_path.display()));
+                Ok(command)
             }
-            command.arg(shell);
-            Ok(command)
-        }
-        RootMode::Root | RootMode::Kernel => {
-            if !root_available() {
-                return Err(CoreError::Unsupported(
-                    "root (su) indisponible sur cet appareil; mode kernel impossible sans repli sûr"
-                        .to_string(),
-                ));
-            }
-            let script = mount::build_root_script(instance_root, &instance.config, shell)?;
-            let script_path = instance_root.join("run.sh");
-            std::fs::write(&script_path, script)?;
-            let mut command = Command::new("su");
-            command
-                .args(["-mm", "-c"])
-                .arg(format!("sh '{}'", script_path.display()));
-            Ok(command)
-        }
+            Some(rootauto::Strategy::ProotFallback) => proot_command(instance, instance_root, shell),
+            _ => Err(CoreError::Unsupported(
+                "root indisponible et proot absent : démarrage impossible \
+                 (voir le statut rootauto et les logs [rootauto] pour la raison)"
+                    .to_string(),
+            )),
+        },
     }
+}
+
+/// Commande proot (mode sans root et repli ProotFallback).
+fn proot_command(instance: &Instance, instance_root: &Path, shell: &str) -> Result<Command> {
+    let proot = mount::find_proot().ok_or_else(|| {
+        CoreError::Unsupported(
+            "binaire proot introuvable (/data/local/tmp/proot); sans root, \
+             installez-le une fois depuis un ordinateur : `adb push proot-arm64 \
+             /data/local/tmp/proot` puis `adb shell chmod 755 /data/local/tmp/proot`"
+                .to_string(),
+        )
+    })?;
+    let args = mount::build_proot_args(instance_root, &instance.config)?;
+    let mut command = Command::new(proot);
+    for arg in args {
+        command.arg(arg);
+    }
+    command.arg(shell);
+    Ok(command)
 }
 
 /// Cœurs CPU à utiliser selon le profil demandé. `Auto` et `Generic`

@@ -350,6 +350,7 @@ fun HomeScreen(themeMode: ThemeMode, onPickTheme: (ThemeMode) -> Unit) {
     fun start(id: String) {
         scope.launch {
             try {
+                withContext(Dispatchers.IO) { NativeBridge.rootAutoPrepare(id) }
                 withContext(Dispatchers.IO) { NativeBridge.startInstance(id) }
                 refresh()
             } catch (t: Throwable) {
@@ -459,10 +460,26 @@ fun HomeScreen(themeMode: ThemeMode, onPickTheme: (ThemeMode) -> Unit) {
                 scope.launch {
                     try {
                         BootLog.record("cr\u00e9ation instance: appel JNI createInstanceFromConfig")
-                        withContext(Dispatchers.IO) {
+                        val createdJson = withContext(Dispatchers.IO) {
                             NativeBridge.createInstanceFromConfig(configJson)
                         }
                         BootLog.record("cr\u00e9ation instance: OK")
+                        val newId = runCatching {
+                            org.json.JSONObject(createdJson)
+                                .getJSONObject("config")
+                                .getString("id")
+                        }.getOrNull()
+                        val wantsKernel = runCatching {
+                            org.json.JSONObject(configJson).optString("root_mode") == "kernel"
+                        }.getOrDefault(false)
+                        if (newId != null && wantsKernel) {
+                            val statusJson = withContext(Dispatchers.IO) {
+                                NativeBridge.rootAutoPrepare(newId)
+                            }
+                            BootLog.record("root auto: $statusJson")
+                            message = "Root auto : " +
+                                org.json.JSONObject(statusJson).optString("step")
+                        }
                         refresh()
                     } catch (t: Throwable) {
                         BootLog.record("ERREUR cr\u00e9ation instance: ${t.javaClass.simpleName}: ${t.message}")
@@ -1325,6 +1342,8 @@ fun CreateInstanceDialog(
     var fingerprint by remember { mutableStateOf("") }
     var kernelPath by remember { mutableStateOf<String?>(null) }
     var kernelSource by remember { mutableStateOf<String?>(null) }
+    var kernelSha256 by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val shared = remember { mutableStateListOf<SharedFolder>() }
     var hostPath by remember { mutableStateOf("") }
     var readOnly by remember { mutableStateOf(true) }
@@ -1403,10 +1422,17 @@ fun CreateInstanceDialog(
                         onSelected = { path, src ->
                             kernelPath = path
                             kernelSource = src
+                            kernelSha256 = null
+                            scope.launch {
+                                kernelSha256 = withContext(Dispatchers.IO) {
+                                    runCatching { Downloader.sha256(File(path)) }.getOrNull()
+                                }
+                            }
                         },
                         onCleared = {
                             kernelPath = null
                             kernelSource = null
+                            kernelSha256 = null
                         },
                     )
                 }
@@ -1583,6 +1609,7 @@ fun CreateInstanceDialog(
                             folders = shared.toList(),
                             kernelPath = kernelPath,
                             kernelSource = kernelSource,
+                            kernelSha256 = kernelSha256,
                             rootImpl = rootImpl,
                             bridgeBackend = bridgeBackend,
                             playStore = playStore,
