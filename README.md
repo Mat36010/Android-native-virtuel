@@ -1,4 +1,4 @@
-# Vibe Container — v1.1.4 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.1.5 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -115,7 +115,7 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.4 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.4-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.4-arm64-v8a-debug.apk)
+- APK v1.1.5 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.5-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.5-arm64-v8a-debug.apk)
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
 ## Design (v1.1.4)
@@ -134,6 +134,10 @@ L'interface applique la maquette « Les deux thèmes » :
 - Structure en 3 onglets (barre de navigation Material 3) : **Accueil**
   (matériel détecté + instances), **ROMs & Kernels** (catalogue 3 sources,
   import local), **Console** (logs temps réel avec bouton Copier).
+- Icône adaptative « VortexDroid » (cube isométrique néon rose/violet → cyan
+  avec Bugdroid, fond bleu nuit AMOLED, couche monochrome Android 13+) :
+  `app/src/main/res/drawable/ic_launcher_foreground.xml`,
+  `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 
 ## Licence
 
