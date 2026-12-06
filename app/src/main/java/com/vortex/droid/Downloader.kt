@@ -1,6 +1,8 @@
 package com.vortex.droid
 
 import org.json.JSONArray
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -26,6 +28,18 @@ data class DownloadResult(
     val file: File,
     val sha256: String,
 )
+
+/** Etat UI d'un telechargement (ou import) de fichier. */
+sealed interface DownloadState {
+    data object Idle : DownloadState
+    data class Downloading(
+        val progress: Float,
+        val bytesDone: Long,
+        val bytesTotal: Long,
+    ) : DownloadState
+    data class Success(val file: File, val sha256: String) : DownloadState
+    data class Error(val message: String) : DownloadState
+}
 
 /** Destination de téléchargement/import : ROMs (rootfs/images) ou kernels. */
 enum class DownloadKind(val dirName: String) {
@@ -186,7 +200,7 @@ object Downloader {
     }
 
     /** Télécharge puis, si [expectedSha256] est fourni, vérifie l'intégrité. */
-    fun downloadAndVerify(
+    suspend fun downloadAndVerify(
         url: String,
         filesDir: File,
         kind: DownloadKind,
@@ -205,7 +219,7 @@ object Downloader {
         return result
     }
 
-    fun download(
+    suspend fun download(
         url: String,
         filesDir: File,
         kind: DownloadKind,
@@ -221,14 +235,46 @@ object Downloader {
         val name = (fileName ?: cleanUrl.substringAfterLast('/').substringBefore('?'))
             .ifBlank { "rom-${System.currentTimeMillis()}" }
         val tmp = File(dir, "$name.part")
-        val conn = URL(cleanUrl).openConnection() as HttpURLConnection
+        var currentUrl = cleanUrl
+        var conn = URL(cleanUrl).openConnection() as HttpURLConnection
         try {
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 60_000
-            conn.instanceFollowRedirects = true
-            conn.connect()
+            var redirects = 0
+            while (true) {
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 60_000
+                conn.instanceFollowRedirects = false
+                try {
+                    conn.connect()
+                } catch (e: java.net.SocketException) {
+                    throw java.io.IOException(
+                        "Connexion impossible (permission INTERNET manquante ou reseau bloqu\u00e9) : ${e.message}",
+                        e,
+                    )
+                } catch (e: java.net.UnknownHostException) {
+                    throw java.io.IOException("H\u00f4te inconnu : ${conn.url.host}", e)
+                } catch (e: java.net.SocketTimeoutException) {
+                    throw java.io.IOException("D\u00e9lai d\u00e9pass\u00e9 : ${conn.url.host}", e)
+                }
+                if (conn.responseCode in 300..399) {
+                    val location = conn.getHeaderField("Location")
+                    if (location.isNullOrBlank() || redirects >= 5) {
+                        throw java.io.IOException(
+                            "Redirection invalide (HTTP ${conn.responseCode}) : ${conn.url.host}",
+                        )
+                    }
+                    val next = URL(URL(currentUrl), location).toString()
+                    conn.disconnect()
+                    currentUrl = next
+                    conn = URL(next).openConnection() as HttpURLConnection
+                    redirects++
+                    continue
+                }
+                break
+            }
             if (conn.responseCode !in 200..299) {
-                throw java.io.IOException("HTTP ${conn.responseCode} pour $cleanUrl")
+                throw java.io.IOException(
+                    "HTTP ${conn.responseCode} (${conn.responseMessage}) : ${conn.url.host}",
+                )
             }
             val total = conn.contentLengthLong
             val digest = MessageDigest.getInstance("SHA-256")
@@ -237,6 +283,7 @@ object Downloader {
                 tmp.outputStream().use { out ->
                     val buffer = ByteArray(1 shl 16)
                     while (true) {
+                        coroutineContext.ensureActive()
                         val read = input.read(buffer)
                         if (read < 0) break
                         out.write(buffer, 0, read)

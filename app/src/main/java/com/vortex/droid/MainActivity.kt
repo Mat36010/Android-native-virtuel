@@ -1023,9 +1023,8 @@ fun DownloadPickSection(
     var customSource by remember { mutableStateOf("catalog") }
     var url by remember { mutableStateOf("") }
     var expectedSha by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(0f) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var state by remember { mutableStateOf<DownloadState>(DownloadState.Idle) }
+    val busy = state is DownloadState.Downloading
     var showPicker by remember { mutableStateOf(false) }
 
     val sourceLabel = when {
@@ -1038,8 +1037,7 @@ fun DownloadPickSection(
         ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) {
-            busy = true
-            message = null
+            state = DownloadState.Idle
             scope.launch {
                 try {
                     val file = withContext(Dispatchers.IO) {
@@ -1050,11 +1048,11 @@ fun DownloadPickSection(
                         Downloader.importLocal(filesDir, kind, input, name)
                     }
                     onSelected(file.absolutePath, "fichier local")
-                    message = "Importé : ${file.name}"
+                    state = DownloadState.Success(file, "")
                 } catch (t: Throwable) {
-                    message = "Échec import : ${t.message ?: t.javaClass.simpleName}"
-                } finally {
-                    busy = false
+                    state = DownloadState.Error(
+                        "Échec import : ${t.message ?: t.javaClass.simpleName}",
+                    )
                 }
             }
         }
@@ -1193,9 +1191,7 @@ fun DownloadPickSection(
             TextButton(
                 enabled = url.isNotBlank() && !busy,
                 onClick = {
-                    busy = true
-                    message = null
-                    progress = 0f
+                    state = DownloadState.Idle
                     scope.launch {
                         try {
                             val result = withContext(Dispatchers.IO) {
@@ -1205,28 +1201,57 @@ fun DownloadPickSection(
                                     kind = kind,
                                     expectedSha256 = expectedSha,
                                 ) { done, total ->
-                                    if (total > 0) progress = done.toFloat() / total
+                                    if (total > 0) {
+                                        state = DownloadState.Downloading(
+                                            done.toFloat() / total,
+                                            done,
+                                            total,
+                                        )
+                                    }
                                 }
                             }
                             onSelected(result.file.absolutePath, sourceLabel)
-                            message = "OK : ${result.file.name} \u2014 SHA-256 ${result.sha256.take(12)}\u2026"
+                            state = DownloadState.Success(result.file, result.sha256)
                         } catch (t: Throwable) {
-                            message = "Échec : ${t.message ?: t.javaClass.simpleName}"
-                        } finally {
-                            busy = false
+                            state = DownloadState.Error(
+                                "Échec : ${t.message ?: t.javaClass.simpleName}",
+                            )
                         }
                     }
                 },
             ) { Text(if (busy) "Téléchargement…" else "Télécharger") }
         }
-        if (busy) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        message?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall)
+        when (val s = state) {
+            is DownloadState.Downloading -> {
+                LinearProgressIndicator(
+                    progress = { s.progress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "T\u00e9l\u00e9chargement\u2026 ${(s.progress * 100).toInt()} %",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            is DownloadState.Success -> {
+                val label = if (s.sha256.isBlank()) {
+                    "Fichier pr\u00eat : ${s.file.name}"
+                } else {
+                    "OK : ${s.file.name} \u2014 SHA-256 ${s.sha256.take(12)}\u2026"
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            is DownloadState.Error -> {
+                Text(
+                    s.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            DownloadState.Idle -> {}
         }
     }
 
@@ -1540,9 +1565,8 @@ fun RomManagerPanel(
     var downloaded by remember { mutableStateOf(Downloader.listDownloaded(filesDir, kind)) }
     var sourceName by remember { mutableStateOf("") }
     var sourceUrl by remember { mutableStateOf("") }
-    var busyUrl by remember { mutableStateOf<String?>(null) }
-    var progress by remember { mutableStateOf(0f) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var state by remember { mutableStateOf<DownloadState>(DownloadState.Idle) }
+    val busy = state is DownloadState.Downloading
 
     fun persist() {
         Downloader.saveCatalog(filesDir, sources)
@@ -1595,7 +1619,7 @@ fun RomManagerPanel(
                             }
                         }
                         TextButton(
-                            enabled = busyUrl == null,
+                            enabled = !busy,
                             onClick = {
                                 if (release.sha256.isBlank()) {
                                     runCatching {
@@ -1604,9 +1628,7 @@ fun RomManagerPanel(
                                         )
                                     }
                                 } else {
-                                    busyUrl = release.url
-                                    message = null
-                                    progress = 0f
+                                    state = DownloadState.Idle
                                     scope.launch {
                                         try {
                                             val result = withContext(Dispatchers.IO) {
@@ -1617,17 +1639,20 @@ fun RomManagerPanel(
                                                     expectedSha256 = release.sha256,
                                                 ) { done, total ->
                                                     if (total > 0) {
-                                                        progress = done.toFloat() / total
+                                                        state = DownloadState.Downloading(
+                                                            done.toFloat() / total,
+                                                            done,
+                                                            total,
+                                                        )
                                                     }
                                                 }
                                             }
                                             downloaded = Downloader.listDownloaded(filesDir, kind)
-                                            message = "OK : ${result.file.name} (SHA-256 v\u00e9rifi\u00e9)"
+                                            state = DownloadState.Success(result.file, result.sha256)
                                         } catch (t: Throwable) {
-                                            message =
-                                                "\u00c9chec : ${t.message ?: t.javaClass.simpleName}"
-                                        } finally {
-                                            busyUrl = null
+                                            state = DownloadState.Error(
+                                            "\u00c9chec : ${t.message ?: t.javaClass.simpleName}",
+                                            )
                                         }
                                     }
                                 }
@@ -1665,11 +1690,9 @@ fun RomManagerPanel(
                             )
                         }
                         TextButton(
-                            enabled = busyUrl == null,
+                            enabled = !busy,
                             onClick = {
-                                busyUrl = source.url
-                                message = null
-                                progress = 0f
+                                state = DownloadState.Idle
                                 scope.launch {
                                     try {
                                         val result = withContext(Dispatchers.IO) {
@@ -1679,32 +1702,29 @@ fun RomManagerPanel(
                                                 kind = kind,
                                             ) { done, total ->
                                                 if (total > 0) {
-                                                    progress = done.toFloat() / total
+                                                    state = DownloadState.Downloading(
+                                                        done.toFloat() / total,
+                                                        done,
+                                                        total,
+                                                    )
                                                 }
                                             }
                                         }
                                         downloaded = Downloader.listDownloaded(filesDir, kind)
-                                        message = "OK : ${result.file.name} (SHA-256 vérifié)"
+                                        state = DownloadState.Success(result.file, result.sha256)
                                     } catch (t: Throwable) {
-                                        message =
-                                            "Échec : ${t.message ?: t.javaClass.simpleName}"
-                                    } finally {
-                                        busyUrl = null
+                                        state = DownloadState.Error(
+                                            "Échec : ${t.message ?: t.javaClass.simpleName}",
+                                        )
                                     }
                                 }
                             },
-                        ) { Text(if (busyUrl == source.url) "\u2026" else "Télécharger") }
+                        ) { Text(if (busy) "\u2026" else "Télécharger") }
                         TextButton(onClick = {
                             sources = sources.filterIndexed { i, _ -> i != index }
                             persist()
                         }) { Text("\u2715") }
                     }
-                }
-                if (busyUrl != null) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -1737,7 +1757,29 @@ fun RomManagerPanel(
                 }
             }
 
-            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            when (val s = state) {
+                is DownloadState.Downloading -> {
+                    LinearProgressIndicator(
+                        progress = { s.progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is DownloadState.Success -> {
+                    Text(
+                        "OK : ${s.file.name} \u2014 SHA-256 ${s.sha256.take(12)}\u2026",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                is DownloadState.Error -> {
+                    Text(
+                        s.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                DownloadState.Idle -> {}
+            }
 
             if (downloaded.isEmpty()) {
                 Text(

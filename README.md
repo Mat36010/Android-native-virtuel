@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.2.4 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.2.5 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -173,6 +173,9 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
+- APK v1.2.5 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.5-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.5-arm64-v8a-debug.apk)
+  SHA-256 : `5a081f6338c0ded4d91b10e02dcaf24c0aef0bf1d25b0e3273413a07b1d3a8cb` —
+  tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK v1.2.4 (arm64-v8a, debug, Android 8.0+, paquet `com.vortex.droid`) : [releases/VortexDroid-v1.2.4-arm64-v8a-debug.apk](releases/VortexDroid-v1.2.4-arm64-v8a-debug.apk)
   SHA-256 : `68e10d8ea86524c773180006f4b1930b2379603bde3fbfe9d4c09b4ece1da8ca` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
@@ -214,6 +217,26 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.2.5
+
+- **Correction du téléchargement de ROM (« Permission denied (missing INTERNET
+  permission?) »)** :
+  - Ajout des permissions `INTERNET` et `ACCESS_NETWORK_STATE` dans le
+    manifest — cause racine de l'erreur au lancement d'un téléchargement.
+  - Client réseau fiabilisé : suivi manuel des redirections HTTP (jusqu'à 5),
+    annulation propre des coroutines pendant la lecture, et messages
+    d'erreur explicites (hôte inconnu, délai dépassé, connexion impossible,
+    code HTTP <code>).
+  - États de téléchargement unifiés (`Idle` / `Downloading` / `Success` /
+    `Error`) dans le catalogue et l'assistant : barre de progression avec
+    pourcentage, succès avec SHA-256 en couleur primaire, message d'erreur
+    exact affiché en rouge ; le bouton « Créer » reste verrouillé tant que
+    le fichier téléchargé/importé n'est pas prêt.
+- Le fichier reste stocké en interne (`<filesDir>/roms/`, `<filesDir>/kernels/`),
+  donc persistant entre les lancements — aucune permission de stockage ni
+  accès SAF supplémentaire requis.
+
 
 ## Nouveautés v1.2.4
 
