@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.2.0 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.2.1 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -173,9 +173,12 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.2.0 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.0-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.0-arm64-v8a-debug.apk)
-  SHA-256 : `49fc89ad3d78869d4779d20831fbeec8c0b365c78a3280e27d5b2b27fa675797` —
+- APK v1.2.1 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.1-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.1-arm64-v8a-debug.apk)
+  SHA-256 : `297873a2abfbada02c3ddd6f4000174f45356070965fe5bb5ccd3f30675269ee` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
+- APK v1.2.0 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.2.0-arm64-v8a-debug.apk](releases/VibeContainer-v1.2.0-arm64-v8a-debug.apk)
+  SHA-256 : `49fc89ad3d78869d4779d20831fbeec8c0b365c78a3280e27d5b2b27fa675797`.
+  Tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - APK Vortex Inspector v1.0.2 (debug, Android 8.0+) : [releases/VortexInspector-v1.0.2-debug.apk](releases/VortexInspector-v1.0.2-debug.apk)
   SHA-256 : `39576269b25af7b726458b92e506384b19e87015dc02327ed2f2af9546909784`.
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
@@ -202,6 +205,21 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.2.1
+
+- **Retrait des fonctions ajoutées entre la v1.1.6 et la v1.1.8** (suspectées
+  dans le plantage « Nouvelle instance ») : assistant non défilant (retour à
+  la modale v1.1.6), badge de version non cliquable (suppression des notes de
+  version intégrées), SHA-256 **manuel uniquement** (l'objet `ShaResolver` et
+  la récupération automatique sur liens prédéfinis sont supprimés), et bouton
+  « Créer » revenu à la logique v1.1.6 (création locale uniquement, sans
+  téléchargement avant création). La vérification SHA-256 optionnelle du
+  téléchargement manuel (URL personnalisée) reste disponible.
+- Le reste est inchangé : dossiers partagés SAF avec RO (1.1.9), diagnostic
+  de démarrage CrashRecorder + BootLog (1.1.10/11), hooks de cycle de vie et
+  visibilité Shevery/https (1.1.12), copie automatique du rapport de crash
+  (v1.2.0). Moteur Rust inchangé (20/20 tests).
 
 ## Nouveautés v1.2.0
 

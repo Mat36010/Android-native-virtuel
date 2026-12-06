@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -256,7 +255,6 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
     var bridge by remember { mutableStateOf<BridgeReportUi?>(null) }
     var apkFor by remember { mutableStateOf<String?>(null) }
     var gsfFor by remember { mutableStateOf<String?>(null) }
-    var showVersion by remember { mutableStateOf(false) }
 
     val apkLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -381,7 +379,6 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
                 rootAvailable = rootAvailable,
                 darkMode = darkMode,
                 onToggleTheme = onToggleTheme,
-                onVersionClick = { showVersion = true },
             )
             Box(modifier = Modifier.fillMaxSize()) {
                 when (tab) {
@@ -448,9 +445,6 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
         )
     }
 
-    if (showVersion) {
-        VersionNotesDialog(onDismiss = { showVersion = false })
-    }
 }
 
 @Composable
@@ -459,7 +453,6 @@ fun AppHeader(
     rootAvailable: Boolean,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
-    onVersionClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -493,7 +486,6 @@ fun AppHeader(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier
-                    .clickable(onClick = onVersionClick)
                     .background(
                         MaterialTheme.colorScheme.primaryContainer,
                         RoundedCornerShape(50),
@@ -943,7 +935,6 @@ fun DownloadPickSection(
     selectedPath: String?,
     onSelected: (path: String, sourceLabel: String) -> Unit,
     onCleared: () -> Unit,
-    onDownloadInfoChanged: ((url: String, sha: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -953,42 +944,9 @@ fun DownloadPickSection(
     var url by remember { mutableStateOf("") }
     var expectedSha by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var shaBusy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf<String?>(null) }
     var showPicker by remember { mutableStateOf(false) }
-    var mode by remember { mutableStateOf("local") }
-
-    LaunchedEffect(url, expectedSha) {
-        onDownloadInfoChanged?.invoke(url.trim(), expectedSha.trim())
-    }
-
-    val fetchAutoSha: (Boolean, String) -> Unit = { openPage, pageUrl ->
-        if (openPage) {
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
-            }
-        }
-        val target = url.trim()
-        if (target.isBlank()) {
-            message = "Collez d'abord le lien direct du fichier pour r\u00e9cup\u00e9rer " +
-                "son SHA-256 automatiquement."
-        } else {
-            shaBusy = true
-            message = null
-            scope.launch {
-                val auto = withContext(Dispatchers.IO) { ShaResolver.resolve(target) }
-                shaBusy = false
-                if (auto != null) {
-                    expectedSha = auto.sha256
-                    message = "SHA-256 r\u00e9cup\u00e9r\u00e9 automatiquement (${auto.origin})."
-                } else {
-                    message = "SHA-256 introuvable automatiquement \u2014 v\u00e9rifiez l'URL " +
-                        "ou saisissez l'empreinte manuellement."
-                }
-            }
-        }
-    }
 
     val sourceLabel = when {
         customSource == "custom" -> "URL personnalisée"
@@ -1024,43 +982,22 @@ fun DownloadPickSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.bodySmall)
-        Row {
-            FilterChip(
-                selected = mode == "local",
-                onClick = { mode = "local" },
-                label = { Text("Fichier local") },
-                modifier = Modifier.padding(end = 6.dp),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                selectedPath ?: "Aucun fichier sélectionné",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            FilterChip(
-                selected = mode == "download",
-                onClick = { mode = "download" },
-                label = { Text("Télécharger") },
-            )
-        }
-        if (mode == "local") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    selectedPath ?: "Aucun fichier sélectionné",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                TextButton(onClick = { showPicker = true }) { Text("Fichiers\u2026") }
-                TextButton(
-                    enabled = !busy,
-                    onClick = { importLauncher.launch("*/*") },
-                ) { Text("Import local\u2026") }
-                if (selectedPath != null) {
-                    TextButton(onClick = onCleared) { Text("Retirer") }
-                }
+            TextButton(onClick = { showPicker = true }) { Text("Fichiers\u2026") }
+            TextButton(
+                enabled = !busy,
+                onClick = { importLauncher.launch("*/*") },
+            ) { Text("Import local\u2026") }
+            if (selectedPath != null) {
+                TextButton(onClick = onCleared) { Text("Retirer") }
             }
-        }
-        if (mode != "download") {
-            message?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall)
-            }
-            return@Column
         }
 
         Text(
@@ -1101,18 +1038,26 @@ fun DownloadPickSection(
                     "Page officielle des GSI (copiez-y le lien direct de l'image arm64) :",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(
-                    onClick = { fetchAutoSha(true, RomCatalog.AOSP_PAGE) },
-                ) { Text("Ouvrir la page GSI + r\u00e9cup\u00e9rer le SHA-256") }
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(RomCatalog.AOSP_PAGE)),
+                        )
+                    }
+                }) { Text("Ouvrir developer.android.com \u2014 GSI releases") }
             }
             customSource == "catalog" && source == "lineage" -> {
                 Text(
                     "Page officielle des builds (choisissez votre appareil, copiez le lien direct) :",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(
-                    onClick = { fetchAutoSha(true, RomCatalog.LINEAGE_PAGE) },
-                ) { Text("Ouvrir LineageOS + r\u00e9cup\u00e9rer le SHA-256") }
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(RomCatalog.LINEAGE_PAGE)),
+                        )
+                    }
+                }) { Text("Ouvrir download.lineageos.org") }
             }
             else -> {
                 Text(
@@ -1133,15 +1078,11 @@ fun DownloadPickSection(
         OutlinedTextField(
             value = expectedSha,
             onValueChange = { expectedSha = it },
-            label = { Text("SHA-256 attendu (auto si vide)") },
+            label = { Text("SHA-256 attendu (optionnel)") },
             singleLine = true,
-            enabled = !busy && !shaBusy,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         )
-        TextButton(
-            enabled = !busy && !shaBusy && url.isNotBlank(),
-            onClick = { fetchAutoSha(false, "") },
-        ) { Text(if (shaBusy) "R\u00e9cup\u00e9ration du SHA-256\u2026" else "R\u00e9cup\u00e9rer le SHA-256 automatiquement") }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(
                 enabled = url.isNotBlank() && !busy,
@@ -1151,26 +1092,18 @@ fun DownloadPickSection(
                     progress = 0f
                     scope.launch {
                         try {
-                            val auto = if (expectedSha.isBlank()) {
-                                withContext(Dispatchers.IO) { ShaResolver.resolve(url.trim()) }
-                            } else {
-                                null
-                            }
-                            val effectiveSha = auto?.sha256 ?: expectedSha
                             val result = withContext(Dispatchers.IO) {
                                 Downloader.downloadAndVerify(
                                     url = url.trim(),
                                     filesDir = filesDir,
                                     kind = kind,
-                                    expectedSha256 = effectiveSha,
+                                    expectedSha256 = expectedSha,
                                 ) { done, total ->
                                     if (total > 0) progress = done.toFloat() / total
                                 }
                             }
                             onSelected(result.file.absolutePath, sourceLabel)
-                            mode = "local"
-                            message = "OK : ${result.file.name} \u2014 SHA-256 ${result.sha256.take(12)}\u2026" +
-                                if (auto != null) " (v\u00e9rifi\u00e9 contre l'empreinte officielle)" else ""
+                            message = "OK : ${result.file.name} \u2014 SHA-256 ${result.sha256.take(12)}\u2026"
                         } catch (t: Throwable) {
                             message = "Échec : ${t.message ?: t.javaClass.simpleName}"
                         } finally {
@@ -1219,8 +1152,6 @@ fun CreateInstanceDialog(
     val shared = remember { mutableStateListOf<SharedFolder>() }
     var hostPath by remember { mutableStateOf("") }
     var readOnly by remember { mutableStateOf(true) }
-    var romUrl by remember { mutableStateOf("") }
-    var romSha by remember { mutableStateOf("") }
     var shareHint by remember { mutableStateOf<String?>(null) }
     val dirPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -1236,42 +1167,15 @@ fun CreateInstanceDialog(
             }
         }
     }
-    var creating by remember { mutableStateOf(false) }
-    var createProgress by remember { mutableStateOf(0f) }
-    var createMessage by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
     LaunchedEffect(Unit) {
         BootLog.record("modale Nouvelle instance compos\u00e9e")
-    }
-
-    val buildConfigJson = {
-        instanceConfigJson(
-            name = name.trim(),
-            imagePath = imagePath,
-            rootMode = rootMode,
-            hwProfile = profile,
-            folders = shared.toList(),
-            kernelPath = kernelPath,
-            kernelSource = kernelSource,
-            rootImpl = rootImpl,
-            bridgeBackend = bridgeBackend,
-            playStore = playStore,
-            deviceFingerprint = fingerprint.trim().takeIf { it.isNotBlank() },
-        )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nouvelle instance") },
         text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1285,10 +1189,6 @@ fun CreateInstanceDialog(
                     selectedPath = imagePath.takeIf { it.isNotBlank() },
                     onSelected = { path, _ -> imagePath = path },
                     onCleared = { imagePath = "" },
-                    onDownloadInfoChanged = { url, sha ->
-                        romUrl = url
-                        romSha = sha
-                    },
                 )
 
                 Text("Mode d'exécution :", style = MaterialTheme.typography.bodySmall)
@@ -1453,10 +1353,7 @@ fun CreateInstanceDialog(
                     Text("RO (lecture seule)")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        enabled = !creating,
-                        onClick = { dirPicker.launch(null) },
-                    ) { Text("Choisir un dossier\u2026") }
+                    TextButton(onClick = { dirPicker.launch(null) }) { Text("Choisir un dossier\u2026") }
                     TextButton(onClick = {
                         val trimmed = hostPath.trim().trimEnd('/')
                         when {
@@ -1485,77 +1382,30 @@ fun CreateInstanceDialog(
                 shareHint?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-
-                if (creating) {
-                    Text(
-                        "Téléchargement de la ROM avant création…",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    LinearProgressIndicator(
-                        progress = { createProgress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                val createHint = when {
-                    creating -> null
-                    name.isBlank() && (imagePath.isNotBlank() || romUrl.isNotBlank()) ->
-                        "Saisissez un nom d'instance."
-                    name.isNotBlank() && imagePath.isBlank() && romUrl.isBlank() ->
-                        "Aucune ROM/image sélectionnée : choisissez un fichier local " +
-                            "(Fichiers… / Import local…) ou basculez sur « Télécharger », " +
-                            "puis appuyez sur Créer."
-                    else -> null
-                }
-                createHint?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                createMessage?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank() &&
-                    (imagePath.isNotBlank() || romUrl.isNotBlank()) &&
-                    !creating,
+                enabled = name.isNotBlank() && imagePath.isNotBlank(),
                 onClick = {
-                    BootLog.record("clic: Cr\u00e9er (image=${imagePath.isNotBlank()}, url=${romUrl.isNotBlank()})")
-                    if (imagePath.isNotBlank()) {
-                        onCreate(buildConfigJson())
-                    } else {
-                        creating = true
-                        createMessage = null
-                        createProgress = 0f
-                        scope.launch {
-                            try {
-                                val auto = if (romSha.isBlank()) {
-                                    withContext(Dispatchers.IO) { ShaResolver.resolve(romUrl.trim()) }
-                                } else {
-                                    null
-                                }
-                                val result = withContext(Dispatchers.IO) {
-                                    Downloader.downloadAndVerify(
-                                        url = romUrl.trim(),
-                                        filesDir = context.filesDir,
-                                        kind = DownloadKind.Rom,
-                                        expectedSha256 = auto?.sha256 ?: romSha,
-                                    ) { done, total ->
-                                        if (total > 0) createProgress = done.toFloat() / total
-                                    }
-                                }
-                                imagePath = result.file.absolutePath
-                                creating = false
-                                onCreate(buildConfigJson())
-                            } catch (t: Throwable) {
-                                creating = false
-                                createMessage = "Échec du téléchargement de la ROM : " +
-                                    "${t.message ?: t.javaClass.simpleName}"
-                            }
-                        }
-                    }
+                    BootLog.record("clic: Cr\u00e9er (image=${imagePath.isNotBlank()})")
+                    onCreate(
+                        instanceConfigJson(
+                            name = name.trim(),
+                            imagePath = imagePath,
+                            rootMode = rootMode,
+                            hwProfile = profile,
+                            folders = shared.toList(),
+                            kernelPath = kernelPath,
+                            kernelSource = kernelSource,
+                            rootImpl = rootImpl,
+                            bridgeBackend = bridgeBackend,
+                            playStore = playStore,
+                            deviceFingerprint = fingerprint.trim().takeIf { it.isNotBlank() },
+                        ),
+                    )
                 },
-            ) { Text(if (creating) "Création…" else "Créer") }
+            ) { Text("Créer") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Annuler") }
@@ -2020,170 +1870,6 @@ fun DeviceRegistrationDialog(instanceId: String, onDismiss: () -> Unit) {
                         )
                     }
                 }) { Text("Ouvrir la page d'enregistrement Google") }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Fermer") }
-        },
-    )
-}
-
-/**
- * Notes de version affichees au clic sur le badge de version de l'en-tete,
- * avec l'historique recent et un lien direct vers le depot GitHub.
- */
-@Composable
-fun VersionNotesDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("VortexDroid \u2014 notes de version") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    "v1.2.0",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Reconstruction depuis la base v1.1.6 : les fonctions " +
-                        "1.1.7 \u2192 1.1.12 (assistant d\u00e9filant, SHA-256 auto, " +
-                        "dossiers partag\u00e9s, diagnostic, hooks cycle de vie) ont " +
-                        "\u00e9t\u00e9 r\u00e9int\u00e9gr\u00e9es et v\u00e9rifi\u00e9es \u00e9tape par " +
-                        "\u00e9tape.\n" +
-                        "\u2022 Rapport de crash copi\u00e9 automatiquement dans le " +
-                        "presse-papiers au relancement : colle-le tel quel pour le " +
-                        "signaler.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.12",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Traces de cycle de vie dans le diagnostic : onResume, " +
-                        "onPause (TO_BACK), onStop, onRestart et focus gagne/perdu " +
-                        "journalises [boot].\n" +
-                        "\u2022 Visibilite packages : Shevery com.hamondev.shevery + " +
-                        "intent https explicite (moins de BLOCKED AppsFilter pour " +
-                        "l'ouverture des liens).",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.11",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Trace des clics dans le buffer de diagnostic : chaque " +
-                        "action cle (bouton Nouvelle instance, ouverture de la " +
-                        "modale, clic Creer, appel JNI, bascule Console \u2192 " +
-                        "Diagnostic) est journalisee [boot] pour localiser le " +
-                        "plantage signale entre la v1.1.6 et la v1.1.8.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.10",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Diagnostic de d\u00e9marrage : intercepteur de plantages " +
-                        "(stack trace persist\u00e9e), buffer m\u00e9moire des \u00e9v\u00e9nements " +
-                        "de lancement affich\u00e9 instantan\u00e9ment apr\u00e8s un crash, " +
-                        "consultable en continu via Console \u2192 Diagnostic.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.9",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Dossiers partag\u00e9s : s\u00e9lecteur de dossier syst\u00e8me " +
-                        "(SAF) ou chemin saisi, case RO (lecture seule par d\u00e9faut), " +
-                        "validation avant ajout (chemin absolu, doublons), liste " +
-                        "supprimable avant cr\u00e9ation.\n" +
-                        "\u2022 Montages journalis\u00e9s [mount] dans la Console (RO/RW, " +
-                        "limites proot) ; RO appliqu\u00e9 par remount,ro,bind en mode root.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.8",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 SHA-256 automatique : cliquer sur les liens pr\u00e9d\u00e9finis " +
-                        "(GSI Google / LineageOS) ou sur \u00ab R\u00e9cup\u00e9rer le SHA-256 \u00bb " +
-                        "remplit l'empreinte officielle et v\u00e9rifie le t\u00e9l\u00e9chargement.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.7",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Assistant \u00ab Nouvelle instance \u00bb d\u00e9filant : toutes les " +
-                        "sections restent accessibles (nom, ROM/kernel, sources " +
-                        "AOSP/LineageOS/Personnalis\u00e9, URL/SHA-256, modes root, " +
-                        "backend du pont, Play Store).\n" +
-                        "\u2022 Badge de version cliquable : notes de version + lien " +
-                        "vers le d\u00e9p\u00f4t GitHub.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.6",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Pont h\u00f4te \u2194 instance : Root / Shizuku / Shevery / " +
-                        "Dhizuku / Standard avec repli automatique, logs [bridge].\n" +
-                        "\u2022 Canal IPC local (socket), KernelSU / Magisk, Play Store " +
-                        "optionnel + enregistrement GSF (style WSA-Next).\n" +
-                        "\u2022 Th\u00e8me Noir AMOLED par d\u00e9faut, bascule Mode Clair.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.5",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Renommage VortexDroid + ic\u00f4ne adaptative (cube isom\u00e9trique " +
-                        "n\u00e9on violet/cyan + Bugdroid, monochrome Android 13).",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "v1.1.4",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\u2022 Design Material You : White Mode + Dark AMOLED, UI en 3 " +
-                        "onglets (Accueil / ROMs & Kernels / Console avec Copier).",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse(
-                                    "https://github.com/Mat36010/Android-native-virtuel",
-                                ),
-                            ),
-                        )
-                    }
-                }) { Text("Ouvrir le d\u00e9p\u00f4t GitHub") }
             }
         },
         confirmButton = {
