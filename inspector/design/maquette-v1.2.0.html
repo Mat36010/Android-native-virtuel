@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vortex Inspector — v1.2.0 (maquette)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        bgMain: '#0F1115',
+                        cardBg: '#181B20',
+                        cardHover: '#1E2229',
+                        borderSubtle: '#2A2F3A',
+                        accentBlue: '#8AB4F8',
+                        accentPurple: '#C58AF9',
+                        statusGreen: '#4ADE80',
+                        statusAmber: '#FBBF24',
+                        statusRed: '#F87171',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #08090C; color: #E2E8F0; -webkit-tap-highlight-color: transparent; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #2A2F3A; border-radius: 9999px; }
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(1.2); }
+        }
+        .status-dot-active { animation: pulseGlow 2s infinite ease-in-out; }
+    </style>
+</head>
+<body class="min-h-screen flex justify-center items-start sm:py-6 font-sans antialiased selection:bg-accentBlue/30 selection:text-accentBlue">
+    <div id="app-shell" class="w-full max-w-md min-h-screen sm:min-h-[844px] sm:h-[844px] bg-bgMain sm:rounded-[36px] sm:border sm:border-borderSubtle sm:shadow-2xl sm:shadow-black/80 flex flex-col relative overflow-hidden">
+
+        <div class="hidden sm:flex justify-between items-center px-6 pt-3 pb-1 text-[11px] font-medium text-slate-400 select-none">
+            <span>13:30</span>
+            <div class="w-24 h-4 bg-black rounded-full border border-borderSubtle/60"></div>
+            <div class="flex items-center gap-1.5">
+                <span>5G</span>
+                <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+                <i data-lucide="battery-charging" class="w-3.5 h-3.5 text-statusGreen"></i>
+            </div>
+        </div>
+
+        <header class="px-5 pt-4 pb-3 bg-bgMain/95 backdrop-blur-md border-b border-borderSubtle/70 sticky top-0 z-20">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-accentBlue/25 to-accentPurple/25 border border-accentBlue/35 flex items-center justify-center text-accentBlue shrink-0 shadow-inner">
+                        <i data-lucide="radar" class="w-5 h-5"></i>
+                    </div>
+                    <div class="truncate">
+                        <div class="flex items-center gap-1.5">
+                            <h1 class="text-base font-bold tracking-tight text-white truncate">Vortex Inspector</h1>
+                            <span class="px-2 py-0.5 text-[10px] font-mono font-semibold rounded-full bg-accentPurple/15 text-accentPurple border border-accentPurple/30 shrink-0">v1.2.0</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 truncate">Diagnostic système • Shevery / rish</p>
+                    </div>
+                </div>
+                <button onclick="cycleSheveryState()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cardBg hover:bg-cardHover border border-borderSubtle text-xs transition active:scale-95 shrink-0">
+                    <span id="shevery-dot" class="w-2 h-2 rounded-full bg-statusGreen status-dot-active"></span>
+                    <span id="shevery-label" class="font-medium text-slate-200 text-[11px]">Shevery : connecté</span>
+                </button>
+            </div>
+        </header>
+
+        <div id="toast-container" class="pointer-events-none fixed sm:absolute top-20 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-[380px] flex flex-col gap-2"></div>
+
+        <!-- Navigation par onglets -->
+        <nav class="px-4 pt-2">
+            <div class="flex gap-1 p-1 rounded-2xl bg-cardBg border border-borderSubtle">
+                <button id="nav-inspector" onclick="switchTab(0)" class="flex-1 py-2 rounded-xl bg-accentBlue/20 text-accentBlue text-xs font-semibold">Inspecteur</button>
+                <button id="nav-diagnostic" onclick="switchTab(1)" class="flex-1 py-2 rounded-xl text-slate-400 text-xs font-medium">Diagnostic</button>
+            </div>
+        </nav>
+
+        <main class="flex-1 overflow-y-auto px-4 pt-4 pb-24 space-y-4">
+            <section id="tab-inspector" class="space-y-3.5">
+                <div class="bg-cardBg rounded-3xl border border-borderSubtle p-4 space-y-3 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                            <i data-lucide="crosshair" class="w-3.5 h-3.5 text-accentBlue"></i>
+                            Package cible
+                        </span>
+                        <div class="flex items-center gap-2 text-[11px] font-mono">
+                            <span id="target-pid-badge" class="px-2 py-0.5 rounded-lg bg-bgMain border border-borderSubtle text-slate-300">PID : 11203</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1">
+                            <input id="target-package-input" type="text" value="com.vibe.container" oninput="onPackageInputChange()" placeholder="ex: com.vibe.container" class="w-full bg-bgMain border border-borderSubtle focus:border-accentPurple rounded-2xl px-3.5 py-2.5 text-xs font-mono text-white placeholder-slate-500 focus:outline-none transition">
+                        </div>
+                        <button onclick="openPackageModal()" class="px-3.5 py-2.5 rounded-2xl bg-bgMain hover:bg-cardHover border border-borderSubtle text-accentPurple font-semibold text-xs flex items-center gap-1.5 transition active:scale-95 shrink-0">
+                            <i data-lucide="list-filter" class="w-3.5 h-3.5"></i>
+                            <span>Lister</span>
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-between pt-0.5 gap-2">
+                        <div class="text-[11px] font-mono text-slate-400">
+                            <span id="memory-lines-count" class="text-white font-semibold">14</span> lignes en mémoire
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="togglePauseCapture()" id="btn-pause" class="p-2 rounded-xl bg-bgMain hover:bg-cardHover border border-borderSubtle text-slate-300 transition active:scale-95">
+                                <i id="icon-pause" data-lucide="pause" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="copyAllLogs()" class="p-2 rounded-xl bg-bgMain hover:bg-cardHover border border-borderSubtle text-slate-300 transition active:scale-95">
+                                <i data-lucide="copy" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="exportLogsFile()" class="p-2 rounded-xl bg-bgMain hover:bg-cardHover border border-borderSubtle text-accentBlue transition active:scale-95">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="clearLogs()" class="p-2 rounded-xl bg-bgMain hover:bg-statusRed/15 border border-borderSubtle text-slate-400 hover:text-statusRed transition active:scale-95">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button onclick="toggleCapture()" id="btn-capture" class="w-full py-2.5 rounded-2xl bg-accentPurple hover:bg-accentPurple/90 text-bgMain font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-accentPurple/20 transition active:scale-[0.98]">
+                        <i id="icon-capture" data-lucide="play" class="w-4 h-4 fill-current"></i>
+                        <span id="label-capture">Capturer en direct</span>
+                    </button>
+                </div>
+
+                <div class="bg-cardBg rounded-3xl border border-borderSubtle p-3.5 space-y-2.5">
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input id="log-search-input" type="text" oninput="renderLogs()" placeholder="Rechercher un tag, PID ou message..." class="w-full bg-bgMain border border-borderSubtle focus:border-accentBlue rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none">
+                        </div>
+                        <label class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-bgMain border border-borderSubtle cursor-pointer select-none shrink-0">
+                            <input id="auto-scroll-checkbox" type="checkbox" checked class="accent-accentPurple w-3.5 h-3.5 rounded">
+                            <span class="text-[11px] font-medium text-slate-300">Auto-scroll</span>
+                        </label>
+                    </div>
+                    <div class="grid grid-cols-6 gap-1.5" id="level-buttons"></div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between px-1">
+                        <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Flux Logcat • Toucher une ligne pour inspecter</span>
+                        <span id="filtered-count-label" class="text-[10px] font-mono text-accentBlue">14 affichées</span>
+                    </div>
+                    <div id="logcat-stream" class="bg-[#090B0E] rounded-3xl border border-borderSubtle p-2.5 font-mono text-[11px] leading-relaxed space-y-1.5 min-h-[310px] max-h-[360px] overflow-y-auto"></div>
+                </div>
+            </section>
+
+            <section id="tab-diagnostic" class="hidden space-y-4">
+                <div class="bg-cardBg rounded-3xl border border-borderSubtle p-4 space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <h2 class="text-base font-bold text-white">Diagnostic intelligent</h2>
+                            <p class="text-xs text-slate-400 mt-0.5">Analyse heuristique des logs capturés pour <span class="font-mono text-accentBlue" id="diag-pkg-name">com.vibe.container</span></p>
+                        </div>
+                        <span id="diag-badge" class="px-2.5 py-1 rounded-xl bg-statusRed/15 text-statusRed border border-statusRed/30 text-[10px] font-mono font-semibold shrink-0">3 anomalies</span>
+                    </div>
+                    <div id="diag-progress-box" class="hidden space-y-1.5 pt-1">
+                        <div class="flex justify-between text-[10px] font-mono text-accentBlue">
+                            <span id="diag-progress-step">Analyse des transitions Binder & Zygote...</span>
+                            <span id="diag-progress-pct">0%</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-bgMain rounded-full overflow-hidden border border-borderSubtle">
+                            <div id="diag-progress-bar" class="h-full bg-gradient-to-r from-accentBlue to-accentPurple transition-all duration-200" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="runFullDiagnostic()" class="flex-1 py-2.5 px-3 rounded-2xl bg-accentBlue hover:bg-accentBlue/90 text-bgMain font-bold text-xs flex items-center justify-center gap-2 transition active:scale-95">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i>
+                            <span>Lancer un diagnostic complet</span>
+                        </button>
+                        <button onclick="exportDiagnosticReport()" class="px-3.5 py-2.5 rounded-2xl bg-bgMain hover:bg-cardHover border border-borderSubtle text-slate-200 font-semibold text-xs flex items-center gap-1.5 transition active:scale-95">
+                            <i data-lucide="file-text" class="w-4 h-4 text-accentPurple"></i>
+                            <span>Rapport</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="findings-container" class="space-y-3"></div>
+
+                <div id="diag-empty" class="bg-cardBg rounded-3xl border border-borderSubtle p-5 text-center text-xs text-slate-400">
+                    Capture des logs d'abord, puis lance un diagnostic pour détecter crashs, kills process, untrusted touch et échecs Binder.
+                </div>
+            </section>
+        </main>
+    </div>
+
+<script>
+const LEVELS = ['V', 'D', 'I', 'W', 'E', 'F'];
+const LEVEL_COLORS = { V: '#64748B', D: '#8AB4F8', I: '#4ADE80', W: '#FBBF24', E: '#F87171', F: '#FF6E6E' };
+const activeLevels = new Set(LEVELS);
+
+let capturing = false, paused = false;
+let sheveryStates = [
+    { label: 'Shevery : connecté', color: '#4ADE80' },
+    { label: 'Shevery : permission requise', color: '#FBBF24' },
+    { label: 'Shevery : serveur arrêté', color: '#F87171' }
+];
+let sheveryIndex = 0;
+
+const DEMO_LOGS = [
+    { t: '01-01 13:30:01.002', p: '11203', pid: 11203, l: 'I', tag: 'ActivityTaskManager', msg: 'Displayed com.vibe.container/.MainActivity for user 0' },
+    { t: '01-01 13:30:01.120', p: '11203', pid: 11203, l: 'D', tag: 'libcore_rust', msg: 'init_surface: surface acquise (api=vulkan)' },
+    { t: '01-01 13:30:01.480', p: '11203', pid: 11203, l: 'W', tag: 'InputDispatcher', msg: 'Untrusted touch event due to occlusion from window' },
+    { t: '01-01 13:30:02.010', p: '1094', pid: 1094, l: 'W', tag: 'ActivityManager', msg: 'Killing 11203:com.vibe.container/u0a448 (adj 900): crash' },
+    { t: '01-01 13:30:02.110', p: '11203', pid: 11203, l: 'E', tag: 'AndroidRuntime', msg: 'FATAL EXCEPTION: main — at core_rust::runtime::init_surface (libcore_rust.so+0x4a12c)' },
+    { t: '01-01 13:30:02.300', p: '1094', pid: 1094, l: 'I', tag: 'BootReceiver', msg: 'service shevery ping ok (binder)' }
+];
+
+function toast(text, color) {
+    const c = document.getElementById('toast-container');
+    const el = document.createElement('div');
+    el.className = 'pointer-events-auto px-4 py-2.5 rounded-2xl bg-cardBg border text-xs text-slate-200 shadow-xl';
+    el.style.borderColor = (color || '#2A2F3A') + '66';
+    el.textContent = text;
+    c.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+}
+
+function cycleSheveryState() {
+    sheveryIndex = (sheveryIndex + 1) % sheveryStates.length;
+    const s = sheveryStates[sheveryIndex];
+    document.getElementById('shevery-label').textContent = s.label;
+    const dot = document.getElementById('shevery-dot');
+    dot.style.background = s.color;
+    dot.classList.toggle('status-dot-active', s.color === '#4ADE80');
+    toast(s.label, s.color);
+}
+
+function switchTab(index) {
+    document.getElementById('tab-inspector').classList.toggle('hidden', index !== 0);
+    document.getElementById('tab-diagnostic').classList.toggle('hidden', index !== 1);
+    const on = 'flex-1 py-2 rounded-xl bg-accentBlue/20 text-accentBlue text-xs font-semibold';
+    const off = 'flex-1 py-2 rounded-xl text-slate-400 text-xs font-medium';
+    document.getElementById('nav-inspector').className = index === 0 ? on : off;
+    document.getElementById('nav-diagnostic').className = index === 1 ? on : off;
+}
+
+function toggleCapture() {
+    capturing = !capturing;
+    document.getElementById('label-capture').textContent = capturing ? 'Arrêter la capture' : 'Capturer en direct';
+    toast(capturing ? 'Capture démarrée' : 'Capture arrêtée', capturing ? '#4ADE80' : '#F87171');
+}
+
+function togglePauseCapture() { paused = !paused; toast(paused ? 'Affichage en pause' : 'Affichage repris'); }
+function onPackageInputChange() {
+    const pkg = document.getElementById('target-package-input').value || '(aucun)';
+    document.getElementById('diag-pkg-name').textContent = pkg;
+}
+function copyAllLogs() { toast('Logs filtrés copiés (' + renderLogs() + ' lignes)', '#8AB4F8'); }
+function exportLogsFile() { toast('Export .log lancé (SAF)', '#C58AF9'); }
+function clearLogs() { toast('Mémoire vidée', '#F87171'); }
+function openPackageModal() { toast('Sélecteur de packages (Shizuku/Shevery)', '#C58AF9'); }
+
+function toggleLogLevel(l) {
+    if (activeLevels.has(l)) activeLevels.delete(l); else activeLevels.add(l);
+    renderLevelButtons(); renderLogs();
+}
+
+function renderLevelButtons() {
+    const c = document.getElementById('level-buttons');
+    c.innerHTML = '';
+    LEVELS.forEach(l => {
+        const active = activeLevels.has(l);
+        const b = document.createElement('button');
+        b.onclick = () => toggleLogLevel(l);
+        b.className = 'py-1.5 rounded-xl text-xs font-mono font-bold border transition';
+        b.style.borderColor = active ? LEVEL_COLORS[l] : '#2A2F3A';
+        b.style.color = active ? LEVEL_COLORS[l] : '#64748B';
+        b.style.background = active ? LEVEL_COLORS[l] + '2E' : '#0F1115';
+        b.textContent = l;
+        c.appendChild(b);
+    });
+}
+
+function renderLogs() {
+    const q = (document.getElementById('log-search-input').value || '').toLowerCase();
+    const stream = document.getElementById('logcat-stream');
+    stream.innerHTML = '';
+    let count = 0;
+    DEMO_LOGS.forEach(log => {
+        if (!activeLevels.has(log.l)) return;
+        const hay = (log.tag + ' ' + log.msg).toLowerCase();
+        if (q && !hay.includes(q)) return;
+        count++;
+        const row = document.createElement('div');
+        row.className = 'rounded-lg px-1.5 py-1 cursor-pointer hover:bg-white/5';
+        if (log.l === 'E' || log.l === 'F') row.style.background = '#F8717114';
+        row.innerHTML = '<div class="flex gap-1.5 text-[10px]"><span class="text-slate-500">' + log.t + '</span>' +
+            '<span class="text-slate-400">' + log.p + '</span><span class="font-bold" style="color:' + LEVEL_COLORS[log.l] + '">' + log.l + '</span>' +
+            '<span style="color:' + LEVEL_COLORS[log.l] + '">' + log.tag + '</span></div>' +
+            '<div style="color:' + LEVEL_COLORS[log.l] + 'E6">' + log.msg + '</div>';
+        stream.appendChild(row);
+    });
+    document.getElementById('filtered-count-label').textContent = count + ' affichées';
+    document.getElementById('memory-lines-count').textContent = DEMO_LOGS.length;
+    return count;
+}
+
+const FINDINGS = [
+    {
+        severity: 'Alerte Critique • OOM / Crash', color: '#F87171', icon: 'flame',
+        title: 'Kill Process (adj 900) après démarrage',
+        description: 'Le processus <code class="font-mono text-accentBlue">com.vibe.container</code> (PID 11203) est basculé en arrière-plan (<code class="font-mono text-statusAmber">adj 900</code>) immédiatement après l\'initialisation de <code class="font-mono text-accentPurple">libcore_rust.so</code>, provoquant une terminaison forcée par <code class="font-mono">ActivityManager</code>.',
+        evidence: ['ActivityManager: Killing 11203:com.vibe.container/u0a448 (adj 900): crash', 'InputConsumerNoResampling: Application Error: 1 unfinished event', 'at core_rust::runtime::init_surface (libcore_rust.so+0x4a12c)'],
+        patch: 'Lancer la capture avant la cible, démarrer l\'instance en avant-plan (foreground service), exclure le package de l\'optimisation de batterie et vérifier la mémoire disponible (lmkd).'
+    },
+    {
+        severity: 'Avertissement • InputDispatcher', color: '#FBBF24', icon: 'hand',
+        title: 'Untrusted touch & Occlusion fenêtre',
+        description: 'Une fenêtre superposée ou un <code class="font-mono text-white">SplashScreen</code> résiduel intercepte les événements tactiles (<code class="font-mono text-statusAmber">untrusted touch</code>), bloquant le focus de <code class="font-mono">MainActivity</code> et déclenchant un retour au launcher.',
+        evidence: ['InputDispatcher: Untrusted touch event due to occlusion from window'],
+        patch: 'Terminer le SplashScreen (setKeepOnScreenCondition { false }), vérifier les flags FLAG_NOT_TOUCHABLE / HIDING_NON_TOUCHABLE_WINDOWS des fenêtres au-dessus de la cible et relancer sans overlay applicatif.'
+    },
+    {
+        severity: 'Avertissement • Binder', color: '#FBBF24', icon: 'git-merge',
+        title: 'Échecs de transactions Binder',
+        description: 'Des transactions Binder échouent (<code class="font-mono text-statusAmber">TransactionTooLarge / DeadObject</code>) : un service distant est mort ou la charge utile dépasse la limite kernel (1 Mo), avec risque d\'échecs en cascade.',
+        evidence: ['JavaBinder: *** Uncaught remote exception!', 'Binder: binder transaction failure'],
+        patch: 'Réduire la taille des parcels, rebinde les services après DeadObjectException et vérifier la connexion du service utilisateur Shizuku/Shevery pendant la capture.'
+    }
+];
+
+function runFullDiagnostic() {
+    const box = document.getElementById('diag-progress-box');
+    const bar = document.getElementById('diag-progress-bar');
+    const step = document.getElementById('diag-progress-step');
+    const pct = document.getElementById('diag-progress-pct');
+    box.classList.remove('hidden');
+    document.getElementById('diag-empty').classList.add('hidden');
+    const steps = [
+        'Analyse des transitions Binder & Zygote...',
+        'Recherche de crashs natifs et Java...',
+        'Contrôle de l\'ActivityManager (OOM / kill)...',
+        'Inspection de l\'InputDispatcher (touch)...'
+    ];
+    let i = 0;
+    const timer = setInterval(() => {
+        const p = Math.min((i + 1) / steps.length, 1);
+        step.textContent = steps[Math.min(i, steps.length - 1)];
+        pct.textContent = Math.round(p * 100) + '%';
+        bar.style.width = (p * 100) + '%';
+        i++;
+        if (p >= 1) {
+            clearInterval(timer);
+            setTimeout(() => { box.classList.add('hidden'); renderFindings(); }, 350);
+        }
+    }, 450);
+}
+
+function renderFindings() {
+    const c = document.getElementById('findings-container');
+    c.innerHTML = '';
+    document.getElementById('diag-badge').textContent = FINDINGS.length + ' anomalies';
+    FINDINGS.forEach(f => {
+        const card = document.createElement('div');
+        card.className = 'bg-cardBg rounded-3xl p-4 space-y-2.5';
+        card.style.border = '1px solid ' + f.color + '66';
+        card.innerHTML =
+            '<div class="flex items-center gap-2">' +
+              '<div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style="background:' + f.color + '26;color:' + f.color + '"><i data-lucide="' + f.icon + '" class="w-4 h-4"></i></div>' +
+              '<div><span class="text-[10px] font-mono uppercase font-bold" style="color:' + f.color + '">' + f.severity + '</span>' +
+              '<h3 class="text-sm font-bold text-white">' + f.title + '</h3></div>' +
+            '</div>' +
+            '<p class="text-xs text-slate-300 leading-relaxed">' + f.description + '</p>' +
+            '<div class="bg-[#090B0E] rounded-2xl p-3 border border-borderSubtle font-mono text-[10px] text-slate-300 space-y-1 overflow-x-auto">' +
+              f.evidence.map(e => '<div>' + e + '</div>').join('') + '</div>' +
+            '<div class="bg-bgMain rounded-2xl p-3 border border-borderSubtle space-y-1.5">' +
+              '<span class="text-[10px] font-semibold uppercase tracking-wider text-statusGreen block">Patch recommandé (Window/native)</span>' +
+              '<p class="text-xs text-slate-300 leading-relaxed">' + f.patch + '</p></div>';
+        c.appendChild(card);
+    });
+    lucide.createIcons();
+    toast('Diagnostic terminé — ' + FINDINGS.length + ' anomalie(s)', '#F87171');
+}
+
+function exportDiagnosticReport() { toast('Rapport de diagnostic exporté (.txt)', '#C58AF9'); }
+
+renderLevelButtons();
+renderLogs();
+lucide.createIcons();
+</script>
+</body>
+</html>
