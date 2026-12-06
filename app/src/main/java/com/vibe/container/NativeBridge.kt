@@ -32,4 +32,12 @@ object NativeBridge {
     @JvmStatic external fun deleteInstance(id: String)
 
     @JvmStatic external fun pollLogs(id: String, max: Int): String
+
+    /** Extension v1.1.6 : statut des backends du pont hôte <-> instance
+     *  (Root / Shizuku / Shevery / Dhizuku / Standard) en JSON. */
+    @JvmStatic external fun detectBridge(): String
+
+    /** Extension v1.1.6 : exécute une commande du pont (JSON `BridgeCommand`)
+     *  pour une instance ; renvoie `{"ok":bool,"output":"..."}`. */
+    @JvmStatic external fun bridgeSend(id: String, commandJson: String): String
 }

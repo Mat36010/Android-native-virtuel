@@ -37,6 +37,28 @@ pub enum InstanceState {
     Running,
 }
 
+/// Implémentation root demandée pour l'instance (KernelSU ou Magisk
+/// exposent tous deux le binaire `su`). `Su` = implémentation générique.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RootImpl {
+    Su,
+    KernelSu,
+    Magisk,
+}
+
+/// Backends privilégiés du pont hôte <-> instance. Priorité de repli
+/// automatique : Root > Shizuku > Shevery > Dhizuku > Standard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Backend {
+    Root,
+    Shizuku,
+    Shevery,
+    Dhizuku,
+    Standard,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SharedFolder {
     pub host_path: String,
@@ -60,6 +82,19 @@ pub struct InstanceConfig {
     /// URL personnalisée ou fichier local). Journalisé au démarrage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel_source: Option<String>,
+    /// Implémentation root demandée (auto si None). Journalisée `[bridge]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_impl: Option<RootImpl>,
+    /// Backend du pont forcé pour cette instance (auto si None).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridge_backend: Option<Backend>,
+    /// Google Play Store (GMS) optionnel dans l'invité.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play_store: Option<bool>,
+    /// Identité d'appareil (fingerprint) pour l'enregistrement Google
+    /// (style WSA-Next) ; l'hôte n'est jamais modifié.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,6 +216,10 @@ mod tests {
             shared_folders: vec![],
             kernel_path: Some("/data/local/tmp/kernel.img".into()),
             kernel_source: Some("url personnalisée".into()),
+            root_impl: None,
+            bridge_backend: None,
+            play_store: None,
+            device_fingerprint: None,
         };
         let json = serde_json::to_string(&config).unwrap();
         assert!(json.contains("\"root_mode\":\"kernel\""));

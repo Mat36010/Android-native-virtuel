@@ -11,6 +11,7 @@ use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jint, jstring};
 use jni::JNIEnv;
 
+use crate::bridge;
 use crate::error::{CoreError, Result};
 use crate::hw;
 use crate::instance::{
@@ -73,6 +74,14 @@ struct ConfigInput {
     kernel_path: Option<String>,
     #[serde(default)]
     kernel_source: Option<String>,
+    #[serde(default)]
+    root_impl: Option<crate::instance::RootImpl>,
+    #[serde(default)]
+    bridge_backend: Option<crate::instance::Backend>,
+    #[serde(default)]
+    play_store: Option<bool>,
+    #[serde(default)]
+    device_fingerprint: Option<String>,
 }
 
 fn parse_hw_profile(value: &str) -> Result<HwProfile> {
@@ -202,6 +211,10 @@ fn create_instance(
         shared_folders,
         kernel_path: None,
         kernel_source: None,
+        root_impl: None,
+        bridge_backend: None,
+        play_store: None,
+        device_fingerprint: None,
     };
     let instance = store.create(config)?;
     to_jstring(env, &serde_json::to_string(&instance)?)
@@ -234,6 +247,10 @@ fn create_instance_from_config(env: &mut JNIEnv, config_json: &JString) -> Resul
         shared_folders: input.shared_folders,
         kernel_path: input.kernel_path,
         kernel_source: input.kernel_source,
+        root_impl: input.root_impl,
+        bridge_backend: input.bridge_backend,
+        play_store: input.play_store,
+        device_fingerprint: input.device_fingerprint,
     };
     let _instance = store.create(config)?;
     Ok(())
@@ -363,6 +380,84 @@ fn poll_logs(env: &mut JNIEnv, id: &JString, max: jint) -> Result<jstring> {
     let runtime = lock_runtime()?;
     let lines = runtime.poll_logs(&id, max.max(0) as usize);
     to_jstring(env, &lines.join("\n"))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_vibe_container_NativeBridge_detectBridge(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    match detect_bridge(&mut env) {
+        Ok(s) => s,
+        Err(e) => {
+            throw(&mut env, e);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+fn detect_bridge(env: &mut JNIEnv) -> Result<jstring> {
+    let report = bridge::report();
+    to_jstring(env, &serde_json::to_string(&report)?)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_vibe_container_NativeBridge_bridgeSend(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+    command_json: JString,
+) -> jstring {
+    match bridge_send(&mut env, &id, &command_json) {
+        Ok(s) => s,
+        Err(e) => {
+            throw(&mut env, e);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Execution cote hote d'une commande du pont pour une instance :
+/// selection du backend (force par l'instance ou auto), repli automatique,
+/// journalisation `[bridge]` dans la console si l'instance tourne.
+fn bridge_send(env: &mut JNIEnv, id: &JString, command_json: &JString) -> Result<jstring> {
+    let id = get_string(env, id)?;
+    let cmd_json = get_string(env, command_json)?;
+    let cmd: bridge::BridgeCommand = serde_json::from_str(&cmd_json)?;
+    let data_dir = data_dir()?;
+    let store = InstanceStore::new(data_dir)?;
+    let instance = store.load(&id)?;
+    let instance_root = store.instance_root(&id);
+    let ctx = bridge::BridgeCtx {
+        rootfs: instance_root.join(crate::config::ROOTFS_DIR_NAME),
+        allowed_roots: vec![
+            data_dir.clone(),
+            PathBuf::from("/data/local/tmp"),
+            PathBuf::from("/storage/emulated"),
+        ],
+    };
+    let probes = bridge::probe_environment();
+    let selection = bridge::select_backend(&probes, instance.config.bridge_backend);
+    let (effective, fallback_logs) = bridge::resolve_execution_backend(&selection, &probes);
+    let root_impl = bridge::detect_root_impl(probes.su_available).0;
+
+    let result = bridge::execute(effective, root_impl, &cmd, &ctx);
+    let (ok, output) = match &result {
+        Ok(text) => (true, text.clone()),
+        Err(e) => (false, e.to_string()),
+    };
+    if let Ok(runtime) = RuntimeManager::shared().lock() {
+        runtime.push_bridge_log(
+            &id,
+            format!("[bridge] {} -> {}", cmd.describe(), if ok { "ok" } else { "echec" }),
+        );
+        for log_line in &fallback_logs {
+            runtime.push_bridge_log(&id, log_line.clone());
+        }
+    }
+    drop(fallback_logs);
+    let response = bridge::BridgeResponse { ok, output };
+    to_jstring(env, &serde_json::to_string(&response)?)
 }
 
 #[cfg(test)]

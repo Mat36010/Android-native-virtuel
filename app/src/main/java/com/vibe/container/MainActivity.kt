@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Memory
@@ -41,12 +44,14 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -96,23 +101,76 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            AppTheme {
-                HomeScreen()
-            }
+            HomeRoot()
         }
     }
 }
 
+/** Thème Noir AMOLED par défaut, bascule instantanée vers le Mode Clair. */
 @Composable
-fun HomeScreen() {
+fun HomeRoot() {
+    var darkMode by remember { mutableStateOf(true) }
+    AppTheme(darkTheme = darkMode) {
+        HomeScreen(
+            darkMode = darkMode,
+            onToggleTheme = { darkMode = !darkMode },
+        )
+    }
+}
+
+@Composable
+fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var tab by remember { mutableStateOf(0) }
     var hardware by remember { mutableStateOf<HardwareReport?>(null) }
     var instances by remember { mutableStateOf<List<InstanceUi>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var rootAvailable by remember { mutableStateOf(false) }
     var consoleInstance by remember { mutableStateOf<String?>(null) }
+    var bridge by remember { mutableStateOf<BridgeReportUi?>(null) }
+    var apkFor by remember { mutableStateOf<String?>(null) }
+    var gsfFor by remember { mutableStateOf<String?>(null) }
+
+    val apkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        val id = apkFor
+        apkFor = null
+        if (uri != null && id != null) {
+            scope.launch {
+                try {
+                    val apkPath = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw java.io.IOException("APK illisible : $uri")
+                        val name = uri.lastPathSegment
+                            ?: "app-${System.currentTimeMillis()}.apk"
+                        Downloader.importToDir(
+                            context.filesDir,
+                            Downloader.sharedDir(context.filesDir),
+                            input,
+                            name,
+                        )
+                    }.absolutePath
+                    val response = withContext(Dispatchers.IO) {
+                        parseBridgeResponse(
+                            NativeBridge.bridgeSend(id, bridgeInstallApkJson(apkPath)),
+                        )
+                    }
+                    if (response.ok) {
+                        message = "APK transmis au pont : $apkPath"
+                        error = null
+                    } else {
+                        error = "[bridge] installation APK : ${response.output}"
+                    }
+                } catch (t: Throwable) {
+                    error = "[bridge] APK : ${t.message ?: t.javaClass.simpleName}"
+                }
+            }
+        }
+    }
 
     fun refresh() {
         scope.launch {
@@ -169,6 +227,9 @@ fun HomeScreen() {
     LaunchedEffect(Unit) {
         refresh()
         rootAvailable = withContext(Dispatchers.IO) { NativeBridge.isRootAvailable() }
+        bridge = runCatching {
+            withContext(Dispatchers.IO) { parseBridge(NativeBridge.detectBridge()) }
+        }.getOrNull()
     }
 
     Scaffold(
@@ -194,6 +255,8 @@ fun HomeScreen() {
             AppHeader(
                 version = BuildConfig.VERSION_NAME,
                 rootAvailable = rootAvailable,
+                darkMode = darkMode,
+                onToggleTheme = onToggleTheme,
             )
             Box(modifier = Modifier.fillMaxSize()) {
                 when (tab) {
@@ -201,6 +264,8 @@ fun HomeScreen() {
                         hardware = hardware,
                         instances = instances,
                         error = error,
+                        message = message,
+                        bridge = bridge,
                         onStart = { id -> start(id) },
                         onStop = { id -> stop(id) },
                         onLogs = { id ->
@@ -209,6 +274,11 @@ fun HomeScreen() {
                         },
                         onDelete = { id -> delete(id) },
                         onCreate = { showCreate = true },
+                        onInstallApk = { id ->
+                            apkFor = id
+                            apkLauncher.launch("*/*")
+                        },
+                        onGsf = { id -> gsfFor = id },
                     )
                     1 -> RomsTab()
                     else -> ConsoleTab(
@@ -239,10 +309,22 @@ fun HomeScreen() {
             },
         )
     }
+
+    gsfFor?.let { id ->
+        DeviceRegistrationDialog(
+            instanceId = id,
+            onDismiss = { gsfFor = null },
+        )
+    }
 }
 
 @Composable
-fun AppHeader(version: String, rootAvailable: Boolean) {
+fun AppHeader(
+    version: String,
+    rootAvailable: Boolean,
+    darkMode: Boolean,
+    onToggleTheme: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -254,13 +336,20 @@ fun AppHeader(version: String, rootAvailable: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Instances Android",
+                "VortexDroid",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            IconButton(onClick = onToggleTheme) {
+                Icon(
+                    if (darkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                    contentDescription = if (darkMode) "Mode clair" else "Mode sombre",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
             Text(
                 version,
                 style = MaterialTheme.typography.labelSmall,
@@ -300,11 +389,15 @@ fun HomeTab(
     hardware: HardwareReport?,
     instances: List<InstanceUi>,
     error: String?,
+    message: String?,
+    bridge: BridgeReportUi?,
     onStart: (String) -> Unit,
     onStop: (String) -> Unit,
     onLogs: (String) -> Unit,
     onDelete: (String) -> Unit,
     onCreate: () -> Unit,
+    onInstallApk: (String) -> Unit,
+    onGsf: (String) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -323,7 +416,17 @@ fun HomeTab(
             )
         }
 
+        message?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
         hardware?.let { HardwareCard(it) }
+
+        bridge?.let { BridgeStatusCard(it) }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -353,6 +456,8 @@ fun HomeTab(
                 onStop = { onStop(instance.id) },
                 onLogs = { onLogs(instance.id) },
                 onDelete = { onDelete(instance.id) },
+                onInstallApk = { onInstallApk(instance.id) },
+                onGsf = { onGsf(instance.id) },
             )
         }
 
@@ -483,6 +588,85 @@ fun HardwareCard(hw: HardwareReport) {
     }
 }
 
+/** Carte des statuts du pont hôte <-> instance (Root / Shizuku / Shevery / Dhizuku). */
+@Composable
+fun BridgeStatusCard(report: BridgeReportUi) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Pont hôte ↔ instance",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "actif : ${report.selected}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            RoundedCornerShape(8.dp),
+                        )
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                report.statuses.forEach { status ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (status.available) StatusOk else StatusOff,
+                                ),
+                        )
+                        Text(
+                            status.backend,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            }
+            Text(
+                report.statuses.firstOrNull { it.backend == report.selected }?.detail
+                    ?: "backend sélectionné automatiquement",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            report.rootImpl?.let {
+                Text(
+                    "implémentation root : $it",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun InstanceRow(
     instance: InstanceUi,
@@ -490,6 +674,8 @@ fun InstanceRow(
     onStop: () -> Unit,
     onLogs: () -> Unit,
     onDelete: () -> Unit,
+    onInstallApk: () -> Unit,
+    onGsf: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -509,6 +695,20 @@ fun InstanceRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (instance.playStore) {
+                    Text(
+                        "Play",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .background(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                RoundedCornerShape(50),
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -558,7 +758,11 @@ fun InstanceRow(
                 } else {
                     Button(onClick = onStart) { Text("Démarrer") }
                 }
+                TextButton(onClick = onInstallApk) { Text("APK") }
                 TextButton(onClick = onLogs) { Text("Logs") }
+                if (instance.playStore) {
+                    TextButton(onClick = onGsf) { Text("GSF") }
+                }
                 TextButton(onClick = onDelete) { Text("Supprimer") }
             }
         }
@@ -810,6 +1014,10 @@ fun CreateInstanceDialog(
     var imagePath by remember { mutableStateOf("") }
     var rootMode by remember { mutableStateOf("non_root") }
     var profile by remember { mutableStateOf("auto") }
+    var rootImpl by remember { mutableStateOf("auto") }
+    var bridgeBackend by remember { mutableStateOf("auto") }
+    var playStore by remember { mutableStateOf(false) }
+    var fingerprint by remember { mutableStateOf("") }
     var kernelPath by remember { mutableStateOf<String?>(null) }
     var kernelSource by remember { mutableStateOf<String?>(null) }
     val shared = remember { mutableStateListOf<SharedFolder>() }
@@ -870,6 +1078,91 @@ fun CreateInstanceDialog(
                             kernelPath = null
                             kernelSource = null
                         },
+                    )
+                }
+
+                if (rootMode != "non_root") {
+                    Text("Implémentation root :", style = MaterialTheme.typography.bodySmall)
+                    Row {
+                        listOf("auto", "kernelsu", "magisk").forEach { option ->
+                            FilterChip(
+                                selected = rootImpl == option,
+                                onClick = { rootImpl = option },
+                                label = {
+                                    Text(
+                                        when (option) {
+                                            "auto" -> "Auto"
+                                            "kernelsu" -> "KernelSU"
+                                            else -> "Magisk"
+                                        },
+                                    )
+                                },
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    "Backend du pont (fichiers, APK, commandes) :",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row {
+                    listOf("auto", "root", "shizuku").forEach { option ->
+                        FilterChip(
+                            selected = bridgeBackend == option,
+                            onClick = { bridgeBackend = option },
+                            label = {
+                                Text(
+                                    when (option) {
+                                        "auto" -> "Auto"
+                                        "root" -> "Root"
+                                        else -> "Shizuku"
+                                    },
+                                )
+                            },
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                    }
+                }
+                Row {
+                    listOf("shevery", "dhizuku", "standard").forEach { option ->
+                        FilterChip(
+                            selected = bridgeBackend == option,
+                            onClick = { bridgeBackend = option },
+                            label = {
+                                Text(
+                                    when (option) {
+                                        "shevery" -> "Shevery"
+                                        "dhizuku" -> "Dhizuku"
+                                        else -> "Standard"
+                                    },
+                                )
+                            },
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                    }
+                }
+
+                Text(
+                    "Google Play Store (GMS) :",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = playStore, onCheckedChange = { playStore = it })
+                    Text(
+                        "Activer le Play Store dans l'instance",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                if (playStore) {
+                    OutlinedTextField(
+                        value = fingerprint,
+                        onValueChange = { fingerprint = it },
+                        label = { Text("Fingerprint appareil (enregistrement GSF)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -941,6 +1234,10 @@ fun CreateInstanceDialog(
                             folders = shared.toList(),
                             kernelPath = kernelPath,
                             kernelSource = kernelSource,
+                            rootImpl = rootImpl,
+                            bridgeBackend = bridgeBackend,
+                            playStore = playStore,
+                            deviceFingerprint = fingerprint.trim().takeIf { it.isNotBlank() },
                         ),
                     )
                 },
@@ -1264,4 +1561,97 @@ fun ConsoleTab(
         }
         Spacer(Modifier.height(8.dp))
     }
+}
+
+/**
+ * Enregistrement d'appareil (style WSA-Next) : prépare l'instance pour le
+ * Google Play Store en lisant le GSF ID de l'invité via le pont et en
+ * guidant l'enregistrement sur la page Google dédiée. L'hôte n'est jamais
+ * modifié : la lecture se fait dans le rootfs de l'instance.
+ */
+@Composable
+fun DeviceRegistrationDialog(instanceId: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Enregistrement appareil (GSF)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Pour activer le Play Store dans cette instance :",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "1. Démarrez l'instance (mode root de préférence).\n" +
+                        "2. Connectez un compte Google dans l'invité.\n" +
+                        "3. Lisez le GSF ID via le pont ci-dessous.\n" +
+                        "4. Enregistrez l'appareil sur la page Google " +
+                        "(signature non certifiée) avec ce GSF ID.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        result = null
+                        failed = false
+                        scope.launch {
+                            try {
+                                val response = withContext(Dispatchers.IO) {
+                                    parseBridgeResponse(
+                                        NativeBridge.bridgeSend(
+                                            instanceId,
+                                            bridgeGetGsfIdJson(),
+                                        ),
+                                    )
+                                }
+                                failed = !response.ok
+                                result = response.output.ifBlank {
+                                    if (response.ok) "aucune sortie" else "échec"
+                                }
+                            } catch (t: Throwable) {
+                                failed = true
+                                result = t.message ?: t.javaClass.simpleName
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (busy) "Lecture via le pont…" else "Lire le GSF ID")
+                }
+                result?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (failed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
+                }
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://www.google.com/android/uncertified"),
+                            ),
+                        )
+                    }
+                }) { Text("Ouvrir la page d'enregistrement Google") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Fermer") }
+        },
+    )
 }

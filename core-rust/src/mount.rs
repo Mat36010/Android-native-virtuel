@@ -232,6 +232,10 @@ mod tests {
             )],
             kernel_path: None,
             kernel_source: None,
+            root_impl: None,
+            bridge_backend: None,
+            play_store: None,
+            device_fingerprint: None,
         };
         let script = build_root_script(Path::new("/data/run/inst-1"), &cfg).unwrap();
         assert!(script.contains("unshare -m"));
@@ -260,6 +264,10 @@ mod tests {
             shared_folders: vec![],
             kernel_path: Some(instance_root.join("kernel/kernel.img").display().to_string()),
             kernel_source: Some("fichier local".into()),
+            root_impl: None,
+            bridge_backend: None,
+            play_store: None,
+            device_fingerprint: None,
         };
         let script = build_root_script(&instance_root, &cfg).unwrap();
         assert!(script.contains("mount --bind '"));
@@ -283,6 +291,10 @@ mod tests {
             )],
             kernel_path: None,
             kernel_source: None,
+            root_impl: None,
+            bridge_backend: None,
+            play_store: None,
+            device_fingerprint: None,
         };
         let args = build_proot_args(Path::new("/data/run/inst-1"), &cfg).unwrap();
         let expected = format!(

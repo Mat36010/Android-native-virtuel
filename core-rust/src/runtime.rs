@@ -2,18 +2,20 @@
 //! repli sûr et flux de logs temps réel (ring buffer par instance).
 
 use std::collections::{HashMap, VecDeque};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::bridge;
 use crate::config;
 use crate::error::{CoreError, Result};
 use crate::hw::cpu::SocVendor;
 use crate::hw::HardwareReport;
-use crate::instance::{HwProfile, Instance, RootMode};
+use crate::instance::{Backend, HwProfile, Instance, RootImpl, RootMode};
 use crate::mount;
 
 struct RunningInstance {
@@ -61,6 +63,7 @@ impl RuntimeManager {
         if instance.config.root_mode == RootMode::Kernel {
             log_kernel_support(&instance.config, &instance_root, &mut warnings);
         }
+        let _bridge_selection = bridge::log_instance_bridge(&instance.config, &mut warnings);
         let mut command = build_command(instance, &instance_root)?;
         apply_gpu_env(&mut command, instance.config.hw_profile, hw, &mut warnings);
         command
@@ -92,8 +95,23 @@ impl RuntimeManager {
             format!("[core] instance {} démarrée (pid {})", id, child.id()),
         );
 
+        spawn_bridge_socket(
+            instance_root,
+            instance.config.bridge_backend,
+            instance.config.root_impl,
+            Arc::clone(&logs),
+        );
+
         self.running.insert(id, RunningInstance { child, logs });
         Ok(())
+    }
+
+    /// Pousse une ligne `[bridge]` dans le ring buffer d'une instance
+    /// en cours d'exécution (sans erreur si elle est arrêtée).
+    pub fn push_bridge_log(&self, id: &str, line: String) {
+        if let Some(running) = self.running.get(id) {
+            push_log(&running.logs, line);
+        }
     }
 
     /// Consomme jusqu'à `max` lignes de log de l'instance (FIFO).
@@ -154,6 +172,101 @@ impl RuntimeManager {
         }
         for id in dead {
             self.running.remove(&id);
+        }
+    }
+}
+
+/// Canal IPC local du pont : un socket Unix par instance
+/// (`<run>/<id>/bridge.sock`), une ligne JSON = une commande
+/// `BridgeCommand`, une ligne JSON reponse = `BridgeResponse`.
+fn spawn_bridge_socket(
+    instance_root: PathBuf,
+    forced: Option<Backend>,
+    root_impl: Option<RootImpl>,
+    logs: Arc<Mutex<VecDeque<String>>>,
+) {
+    thread::spawn(move || {
+        let path = instance_root.join("bridge.sock");
+        let _ = std::fs::remove_file(&path);
+        let listener = match UnixListener::bind(&path) {
+            Ok(l) => l,
+            Err(e) => {
+                push_log(&logs, format!("[bridge] socket IPC indisponible: {}", e));
+                return;
+            }
+        };
+        push_log(
+            &logs,
+            "[bridge] canal IPC local en écoute (bridge.sock)".to_string(),
+        );
+        for stream in listener.incoming() {
+            match stream {
+                Ok(stream) => handle_bridge_connection(
+                    stream,
+                    instance_root.clone(),
+                    forced,
+                    root_impl,
+                    &logs,
+                ),
+                Err(_) => break,
+            }
+        }
+        let _ = std::fs::remove_file(&path);
+    });
+}
+
+fn handle_bridge_connection(
+    mut stream: UnixStream,
+    instance_root: PathBuf,
+    forced: Option<Backend>,
+    root_impl: Option<RootImpl>,
+    logs: &Arc<Mutex<VecDeque<String>>>,
+) {
+    let Ok(reader_stream) = stream.try_clone() else { return };
+    let reader = BufReader::new(reader_stream);
+    for line in reader.lines().map_while(|l| l.ok()) {
+        let response = match serde_json::from_str::<bridge::BridgeCommand>(&line) {
+            Ok(cmd) => {
+                push_log(
+                    logs,
+                    format!("[bridge] commande (socket): {}", cmd.describe()),
+                );
+                let ctx = bridge::BridgeCtx {
+                    rootfs: instance_root.join(config::ROOTFS_DIR_NAME),
+                    allowed_roots: vec![
+                        instance_root.clone(),
+                        PathBuf::from("/data/local/tmp"),
+                        PathBuf::from("/storage/emulated"),
+                    ],
+                };
+                let probes = bridge::probe_environment();
+                let selection = bridge::select_backend(&probes, forced);
+                let (effective, fallback_logs) =
+                    bridge::resolve_execution_backend(&selection, &probes);
+                for log_line in fallback_logs {
+                    push_log(logs, log_line);
+                }
+                match bridge::execute(effective, root_impl, &cmd, &ctx) {
+                    Ok(output) => bridge::BridgeResponse { ok: true, output },
+                    Err(e) => {
+                        push_log(logs, format!("[bridge] échec: {}", e));
+                        bridge::BridgeResponse {
+                            ok: false,
+                            output: e.to_string(),
+                        }
+                    }
+                }
+            }
+            Err(e) => bridge::BridgeResponse {
+                ok: false,
+                output: format!("commande invalide: {}", e),
+            },
+        };
+        let mut json = serde_json::to_string(&response)
+            .unwrap_or_else(|_| "{\"ok\":false,\"output\":\"response error\"}".to_string());
+        json.push('\n');
+        if stream.write_all(json.as_bytes()).is_err() {
+            break;
         }
     }
 }

@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.1.5 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.1.6 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -115,7 +115,7 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.5 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.5-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.5-arm64-v8a-debug.apk)
+- APK v1.1.6 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.6-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.6-arm64-v8a-debug.apk)
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
 ## Design (v1.1.4)
@@ -138,6 +138,27 @@ L'interface applique la maquette « Les deux thèmes » :
   avec Bugdroid, fond bleu nuit AMOLED, couche monochrome Android 13+) :
   `app/src/main/res/drawable/ic_launcher_foreground.xml`,
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
+- **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
+  Clair (bouton soleil/lune dans l'en-tête).
+
+## Pont hôte ↔ instance (v1.1.6)
+
+- **Backends** : détection et sélection automatique avec repli
+  **Root (su / KernelSU / Magisk) > Shizuku > Shevery > Dhizuku > Standard**,
+  ou backend forcé par instance. Statuts en direct sur l'Accueil ; logs
+  préfixés `[bridge]` dans la Console.
+- **Canal IPC local** : socket Unix par instance (`<run>/<id>/bridge.sock`),
+  une ligne JSON = une commande (`shell`, `push_file`, `pull_file`,
+  `install_apk`, `intent`, `get_gsf_id`, presse-papiers via relay invité).
+- **Fichiers & APK** : import d'APK depuis l'hôte (bouton « APK » d'une
+  instance) via `<filesDir>/shared/` + `pm install` à travers le pont ; les
+  chemins sont validés contre des racines autorisées — jamais `/system` ni
+  `/data` de l'hôte.
+- **Root KernelSU / Magisk** : implémentation root sélectionnable par
+  instance (auto détection `ksud`/`magisk`, repli `su` générique).
+- **Google Play Store (optionnel)** : option par instance + enregistrement
+  d'appareil style WSA-Next (lecture du GSF ID dans l'invité via le pont,
+  ouverture de la page d'enregistrement Google).
 
 ## Licence
 

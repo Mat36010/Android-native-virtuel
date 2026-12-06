@@ -68,6 +68,30 @@ data class InstanceUi(
     val running: Boolean,
     val kernelPath: String?,
     val kernelSource: String?,
+    val rootImpl: String?,
+    val bridgeBackend: String?,
+    val playStore: Boolean,
+    val deviceFingerprint: String?,
+)
+
+/** Statut d'un backend du pont (Root / Shizuku / Shevery / Dhizuku / Standard). */
+data class BridgeStatusUi(
+    val backend: String,
+    val available: Boolean,
+    val detail: String,
+)
+
+/** Rapport du pont hôte <-> instance (NativeBridge.detectBridge). */
+data class BridgeReportUi(
+    val selected: String,
+    val rootImpl: String?,
+    val statuses: List<BridgeStatusUi>,
+)
+
+/** Réponse d'une commande du pont (NativeBridge.bridgeSend). */
+data class BridgeResponseUi(
+    val ok: Boolean,
+    val output: String,
 )
 
 fun parseHardware(json: String): HardwareReport {
@@ -129,6 +153,10 @@ fun parseInstances(json: String): List<InstanceUi> {
             running = obj.optString("state") == "running",
             kernelPath = config.optString("kernel_path").ifBlank { null },
             kernelSource = config.optString("kernel_source").ifBlank { null },
+            rootImpl = config.optString("root_impl").ifBlank { null },
+            bridgeBackend = config.optString("bridge_backend").ifBlank { null },
+            playStore = config.optBoolean("play_store", false),
+            deviceFingerprint = config.optString("device_fingerprint").ifBlank { null },
         )
     }
 }
@@ -141,6 +169,10 @@ fun instanceConfigJson(
     folders: List<SharedFolder>,
     kernelPath: String?,
     kernelSource: String? = null,
+    rootImpl: String? = null,
+    bridgeBackend: String? = null,
+    playStore: Boolean = false,
+    deviceFingerprint: String? = null,
 ): String {
     val shared = JSONArray()
     folders.forEach { shared.put(it.toJson()) }
@@ -156,8 +188,53 @@ fun instanceConfigJson(
             obj.put("kernel_source", kernelSource)
         }
     }
+    if (!rootImpl.isNullOrBlank() && rootImpl != "auto") {
+        obj.put("root_impl", rootImpl)
+    }
+    if (!bridgeBackend.isNullOrBlank() && bridgeBackend != "auto") {
+        obj.put("bridge_backend", bridgeBackend)
+    }
+    if (playStore) {
+        obj.put("play_store", true)
+        if (!deviceFingerprint.isNullOrBlank()) {
+            obj.put("device_fingerprint", deviceFingerprint)
+        }
+    }
     return obj.toString()
 }
+
+fun parseBridge(json: String): BridgeReportUi {
+    val root = JSONObject(json)
+    val statuses = root.optJSONArray("statuses")?.let { arr ->
+        (0 until arr.length()).map { i ->
+            val s = arr.getJSONObject(i)
+            BridgeStatusUi(
+                backend = s.optString("backend"),
+                available = s.optBoolean("available", false),
+                detail = s.optString("detail"),
+            )
+        }
+    } ?: emptyList()
+    return BridgeReportUi(
+        selected = root.optString("selected"),
+        rootImpl = root.optString("root_impl").ifBlank { null },
+        statuses = statuses,
+    )
+}
+
+fun parseBridgeResponse(json: String): BridgeResponseUi {
+    val obj = JSONObject(json)
+    return BridgeResponseUi(
+        ok = obj.optBoolean("ok", false),
+        output = obj.optString("output"),
+    )
+}
+
+fun bridgeInstallApkJson(path: String): String =
+    JSONObject().put("type", "install_apk").put("path", path).toString()
+
+fun bridgeGetGsfIdJson(): String =
+    JSONObject().put("type", "get_gsf_id").toString()
 
 fun sharedFoldersJson(folders: List<SharedFolder>): String {
     val arr = JSONArray()

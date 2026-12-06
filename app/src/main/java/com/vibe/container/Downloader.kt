@@ -52,6 +52,9 @@ object Downloader {
         DownloadKind.Kernel -> kernelsDir(filesDir)
     }
 
+    /** Dossier partagé hôte <-> instance (pont : push fichiers / APK). */
+    fun sharedDir(filesDir: File): File = File(filesDir, "shared")
+
     fun catalogFile(filesDir: File): File = File(romsDir(filesDir), "catalog.json")
 
     fun listDownloaded(filesDir: File, kind: DownloadKind): List<File> =
@@ -94,8 +97,15 @@ object Downloader {
         kind: DownloadKind,
         input: java.io.InputStream,
         displayName: String,
+    ): File = importToDir(filesDir, dirFor(filesDir, kind), input, displayName)
+
+    /** Importe un flux dans un dossier arbitraire de `<filesDir>` (shared, etc.). */
+    fun importToDir(
+        filesDir: File,
+        dir: File,
+        input: java.io.InputStream,
+        displayName: String,
     ): File {
-        val dir = dirFor(filesDir, kind)
         dir.mkdirs()
         val safeName = displayName.substringAfterLast('/').ifBlank {
             "import-${System.currentTimeMillis()}"
