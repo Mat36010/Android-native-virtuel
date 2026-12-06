@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,6 +134,7 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
     var bridge by remember { mutableStateOf<BridgeReportUi?>(null) }
     var apkFor by remember { mutableStateOf<String?>(null) }
     var gsfFor by remember { mutableStateOf<String?>(null) }
+    var showVersion by remember { mutableStateOf(false) }
 
     val apkLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -257,6 +259,7 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
                 rootAvailable = rootAvailable,
                 darkMode = darkMode,
                 onToggleTheme = onToggleTheme,
+                onVersionClick = { showVersion = true },
             )
             Box(modifier = Modifier.fillMaxSize()) {
                 when (tab) {
@@ -316,6 +319,10 @@ fun HomeScreen(darkMode: Boolean, onToggleTheme: () -> Unit) {
             onDismiss = { gsfFor = null },
         )
     }
+
+    if (showVersion) {
+        VersionNotesDialog(onDismiss = { showVersion = false })
+    }
 }
 
 @Composable
@@ -324,6 +331,7 @@ fun AppHeader(
     rootAvailable: Boolean,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
+    onVersionClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -357,6 +365,7 @@ fun AppHeader(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier
+                    .clickable(onClick = onVersionClick)
                     .background(
                         MaterialTheme.colorScheme.primaryContainer,
                         RoundedCornerShape(50),
@@ -1028,7 +1037,12 @@ fun CreateInstanceDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nouvelle instance") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1648,6 +1662,90 @@ fun DeviceRegistrationDialog(instanceId: String, onDismiss: () -> Unit) {
                         )
                     }
                 }) { Text("Ouvrir la page d'enregistrement Google") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Fermer") }
+        },
+    )
+}
+
+/**
+ * Notes de version affichees au clic sur le badge de version de l'en-tete,
+ * avec l'historique recent et un lien direct vers le depot GitHub.
+ */
+@Composable
+fun VersionNotesDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("VortexDroid \u2014 notes de version") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "v1.1.7",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Assistant \u00ab Nouvelle instance \u00bb d\u00e9filant : toutes les " +
+                        "sections restent accessibles (nom, ROM/kernel, sources " +
+                        "AOSP/LineageOS/Personnalis\u00e9, URL/SHA-256, modes root, " +
+                        "backend du pont, Play Store).\n" +
+                        "\u2022 Badge de version cliquable : notes de version + lien " +
+                        "vers le d\u00e9p\u00f4t GitHub.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "v1.1.6",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Pont h\u00f4te \u2194 instance : Root / Shizuku / Shevery / " +
+                        "Dhizuku / Standard avec repli automatique, logs [bridge].\n" +
+                        "\u2022 Canal IPC local (socket), KernelSU / Magisk, Play Store " +
+                        "optionnel + enregistrement GSF (style WSA-Next).\n" +
+                        "\u2022 Th\u00e8me Noir AMOLED par d\u00e9faut, bascule Mode Clair.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "v1.1.5",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Renommage VortexDroid + ic\u00f4ne adaptative (cube isom\u00e9trique " +
+                        "n\u00e9on violet/cyan + Bugdroid, monochrome Android 13).",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "v1.1.4",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "\u2022 Design Material You : White Mode + Dark AMOLED, UI en 3 " +
+                        "onglets (Accueil / ROMs & Kernels / Console avec Copier).",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(
+                                    "https://github.com/Mat36010/Android-native-virtuel",
+                                ),
+                            ),
+                        )
+                    }
+                }) { Text("Ouvrir le d\u00e9p\u00f4t GitHub") }
             }
         },
         confirmButton = {

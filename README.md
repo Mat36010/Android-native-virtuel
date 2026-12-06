@@ -1,4 +1,4 @@
-# VortexDroid (Vibe Container) — v1.1.6 (Rust + Kotlin)
+# VortexDroid (Vibe Container) — v1.1.7 (Rust + Kotlin)
 
 Application Android hybride : moteur cœur en Rust (`core-rust/`) et interface
 Jetpack Compose en Kotlin (`app/`), pour exécuter un environnement Android
@@ -115,7 +115,7 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 
 ## Téléchargement
 
-- APK v1.1.6 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.6-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.6-arm64-v8a-debug.apk)
+- APK v1.1.7 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.7-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.7-arm64-v8a-debug.apk)
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
 ## Design (v1.1.4)
@@ -140,6 +140,16 @@ L'interface applique la maquette « Les deux thèmes » :
   `ic_launcher_background.xml`, `mipmap-anydpi-v26/`.
 - **Thème Noir AMOLED par défaut** avec bascule instantanée vers le Mode
   Clair (bouton soleil/lune dans l'en-tête).
+
+## Nouveautés v1.1.7
+
+- **Assistant « Nouvelle instance » défilant** : colonne scrollable
+  (`verticalScroll`) pour que toutes les sections (nom, ROM/Kernel, source
+  AOSP/LineageOS/Personnalisé, URL/SHA-256, mode d'exécution, boutons)
+  restent accessibles sans coupure.
+- **Badge de version cliquable** : ouvre les notes de version (historique
+  1.1.7 → 1.1.4) et un lien direct vers le dépôt GitHub.
+- Version 1.1.7 partout (`versionCode 9`, `versionName "1.1.7"`, Cargo.toml).
 
 ## Pont hôte ↔ instance (v1.1.6)
 
