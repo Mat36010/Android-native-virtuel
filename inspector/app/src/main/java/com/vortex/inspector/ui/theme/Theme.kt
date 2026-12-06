@@ -7,18 +7,40 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+object VortexColors {
+    val BgMain = Color(0xFF0F1115)
+    val StreamBg = Color(0xFF090B0E)
+    val CardBg = Color(0xFF181B20)
+    val CardHover = Color(0xFF1E2229)
+    val BorderSubtle = Color(0xFF2A2F3A)
+    val AccentBlue = Color(0xFF8AB4F8)
+    val AccentPurple = Color(0xFFC58AF9)
+    val StatusGreen = Color(0xFF4ADE80)
+    val StatusAmber = Color(0xFFFBBF24)
+    val StatusRed = Color(0xFFF87171)
+    val TextPrimary = Color(0xFFE2E8F0)
+    val TextSecondary = Color(0xFF94A3B8)
+    val TextMuted = Color(0xFF64748B)
+}
+
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFD0BCFF),
-    onPrimary = Color(0xFF381E72),
-    primaryContainer = Color(0xFF381E72),
-    onPrimaryContainer = Color(0xFFEADDFF),
-    background = Color(0xFF090B0F),
-    onBackground = Color(0xFFE6E0EC),
-    surface = Color(0xFF141720),
-    onSurface = Color(0xFFE6E0EC),
-    surfaceVariant = Color(0xFF1E222E),
-    onSurfaceVariant = Color(0xFFCAC4D0),
-    outline = Color(0xFF242936)
+    primary = VortexColors.AccentBlue,
+    onPrimary = VortexColors.BgMain,
+    primaryContainer = VortexColors.CardBg,
+    onPrimaryContainer = VortexColors.TextPrimary,
+    secondary = VortexColors.AccentPurple,
+    onSecondary = VortexColors.BgMain,
+    secondaryContainer = VortexColors.CardBg,
+    onSecondaryContainer = VortexColors.TextPrimary,
+    tertiary = VortexColors.StatusGreen,
+    error = VortexColors.StatusRed,
+    background = VortexColors.BgMain,
+    onBackground = VortexColors.TextPrimary,
+    surface = VortexColors.CardBg,
+    onSurface = VortexColors.TextPrimary,
+    surfaceVariant = VortexColors.CardHover,
+    onSurfaceVariant = VortexColors.TextSecondary,
+    outline = VortexColors.BorderSubtle
 )
 
 private val LightColors = lightColorScheme(
