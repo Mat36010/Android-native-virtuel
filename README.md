@@ -116,7 +116,7 @@ cd core-rust && cargo test   # 13 tests (validation mount, kernel, parsing, topo
 ## Téléchargement
 
 - APK v1.1.8 (arm64-v8a, debug, Android 8.0+) : [releases/VibeContainer-v1.1.8-arm64-v8a-debug.apk](releases/VibeContainer-v1.1.8-arm64-v8a-debug.apk)
-  SHA-256 : `6e663a652fbf4eb08ef1df34fdc7490c0710c8e5092550bd3c6d12b10e1e1f22` —
+  SHA-256 : `f2a86e7b7e59177c0a99925c667c74dc34ec35da603061d11ee6238d1343b8f3` —
   tous les checksums : [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt).
 - Les versions officielles sont publiées via GitHub Actions (tag `v*` ou lancement manuel du workflow *Release APK*).
 
@@ -145,6 +145,13 @@ L'interface applique la maquette « Les deux thèmes » :
 
 ## Nouveautés v1.1.8
 
+- **Assistant « Nouvelle instance » finalisé** : chaque section (ROM/image,
+  kernel) propose un choix unique « Fichier local » ou « Télécharger » —
+  plus de duplication du sélecteur de source, des liens officiels ni des
+  champs URL/SHA-256. Le bouton **Créer** télécharge automatiquement la ROM
+  si une URL est renseignée (barre de progression + SHA-256 officiel),
+  affiche la raison exacte si un champ bloque la création, et signale toute
+  erreur de téléchargement directement dans la modale.
 - **SHA-256 automatique dans l'application** : cliquer sur les liens
   prédéfinis du catalogue (« Ouvrir la page GSI + récupérer le SHA-256 »,
   « Ouvrir LineageOS + récupérer le SHA-256 ») ou sur le bouton

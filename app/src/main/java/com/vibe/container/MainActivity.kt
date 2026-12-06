@@ -815,6 +815,7 @@ fun DownloadPickSection(
     selectedPath: String?,
     onSelected: (path: String, sourceLabel: String) -> Unit,
     onCleared: () -> Unit,
+    onDownloadInfoChanged: ((url: String, sha: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -828,6 +829,11 @@ fun DownloadPickSection(
     var progress by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf<String?>(null) }
     var showPicker by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf("local") }
+
+    LaunchedEffect(url, expectedSha) {
+        onDownloadInfoChanged?.invoke(url.trim(), expectedSha.trim())
+    }
 
     val fetchAutoSha: (Boolean, String) -> Unit = { openPage, pageUrl ->
         if (openPage) {
@@ -890,22 +896,43 @@ fun DownloadPickSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                selectedPath ?: "Aucun fichier sélectionné",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row {
+            FilterChip(
+                selected = mode == "local",
+                onClick = { mode = "local" },
+                label = { Text("Fichier local") },
+                modifier = Modifier.padding(end = 6.dp),
             )
-            TextButton(onClick = { showPicker = true }) { Text("Fichiers\u2026") }
-            TextButton(
-                enabled = !busy,
-                onClick = { importLauncher.launch("*/*") },
-            ) { Text("Import local\u2026") }
-            if (selectedPath != null) {
-                TextButton(onClick = onCleared) { Text("Retirer") }
+            FilterChip(
+                selected = mode == "download",
+                onClick = { mode = "download" },
+                label = { Text("Télécharger") },
+            )
+        }
+        if (mode == "local") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    selectedPath ?: "Aucun fichier sélectionné",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = { showPicker = true }) { Text("Fichiers\u2026") }
+                TextButton(
+                    enabled = !busy,
+                    onClick = { importLauncher.launch("*/*") },
+                ) { Text("Import local\u2026") }
+                if (selectedPath != null) {
+                    TextButton(onClick = onCleared) { Text("Retirer") }
+                }
             }
+        }
+        if (mode != "download") {
+            message?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
+            return@Column
         }
 
         Text(
@@ -1013,6 +1040,7 @@ fun DownloadPickSection(
                                 }
                             }
                             onSelected(result.file.absolutePath, sourceLabel)
+                            mode = "local"
                             message = "OK : ${result.file.name} \u2014 SHA-256 ${result.sha256.take(12)}\u2026" +
                                 if (auto != null) " (v\u00e9rifi\u00e9 contre l'empreinte officielle)" else ""
                         } catch (t: Throwable) {
@@ -1063,6 +1091,29 @@ fun CreateInstanceDialog(
     val shared = remember { mutableStateListOf<SharedFolder>() }
     var hostPath by remember { mutableStateOf("") }
     var readOnly by remember { mutableStateOf(true) }
+    var romUrl by remember { mutableStateOf("") }
+    var romSha by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+    var createProgress by remember { mutableStateOf(0f) }
+    var createMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val buildConfigJson = {
+        instanceConfigJson(
+            name = name.trim(),
+            imagePath = imagePath,
+            rootMode = rootMode,
+            hwProfile = profile,
+            folders = shared.toList(),
+            kernelPath = kernelPath,
+            kernelSource = kernelSource,
+            rootImpl = rootImpl,
+            bridgeBackend = bridgeBackend,
+            playStore = playStore,
+            deviceFingerprint = fingerprint.trim().takeIf { it.isNotBlank() },
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1087,6 +1138,10 @@ fun CreateInstanceDialog(
                     selectedPath = imagePath.takeIf { it.isNotBlank() },
                     onSelected = { path, _ -> imagePath = path },
                     onCleared = { imagePath = "" },
+                    onDownloadInfoChanged = { url, sha ->
+                        romUrl = url
+                        romSha = sha
+                    },
                 )
 
                 Text("Mode d'exécution :", style = MaterialTheme.typography.bodySmall)
@@ -1264,29 +1319,76 @@ fun CreateInstanceDialog(
                         }
                     }) { Text("Ajouter") }
                 }
+
+                if (creating) {
+                    Text(
+                        "Téléchargement de la ROM avant création…",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    LinearProgressIndicator(
+                        progress = { createProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val createHint = when {
+                    creating -> null
+                    name.isBlank() && (imagePath.isNotBlank() || romUrl.isNotBlank()) ->
+                        "Saisissez un nom d'instance."
+                    name.isNotBlank() && imagePath.isBlank() && romUrl.isBlank() ->
+                        "Aucune ROM/image sélectionnée : choisissez un fichier local " +
+                            "(Fichiers… / Import local…) ou basculez sur « Télécharger », " +
+                            "puis appuyez sur Créer."
+                    else -> null
+                }
+                createHint?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                createMessage?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank() && imagePath.isNotBlank(),
+                enabled = name.isNotBlank() &&
+                    (imagePath.isNotBlank() || romUrl.isNotBlank()) &&
+                    !creating,
                 onClick = {
-                    onCreate(
-                        instanceConfigJson(
-                            name = name.trim(),
-                            imagePath = imagePath,
-                            rootMode = rootMode,
-                            hwProfile = profile,
-                            folders = shared.toList(),
-                            kernelPath = kernelPath,
-                            kernelSource = kernelSource,
-                            rootImpl = rootImpl,
-                            bridgeBackend = bridgeBackend,
-                            playStore = playStore,
-                            deviceFingerprint = fingerprint.trim().takeIf { it.isNotBlank() },
-                        ),
-                    )
+                    if (imagePath.isNotBlank()) {
+                        onCreate(buildConfigJson())
+                    } else {
+                        creating = true
+                        createMessage = null
+                        createProgress = 0f
+                        scope.launch {
+                            try {
+                                val auto = if (romSha.isBlank()) {
+                                    withContext(Dispatchers.IO) { ShaResolver.resolve(romUrl.trim()) }
+                                } else {
+                                    null
+                                }
+                                val result = withContext(Dispatchers.IO) {
+                                    Downloader.downloadAndVerify(
+                                        url = romUrl.trim(),
+                                        filesDir = context.filesDir,
+                                        kind = DownloadKind.Rom,
+                                        expectedSha256 = auto?.sha256 ?: romSha,
+                                    ) { done, total ->
+                                        if (total > 0) createProgress = done.toFloat() / total
+                                    }
+                                }
+                                imagePath = result.file.absolutePath
+                                creating = false
+                                onCreate(buildConfigJson())
+                            } catch (t: Throwable) {
+                                creating = false
+                                createMessage = "Échec du téléchargement de la ROM : " +
+                                    "${t.message ?: t.javaClass.simpleName}"
+                            }
+                        }
+                    }
                 },
-            ) { Text("Créer") }
+            ) { Text(if (creating) "Création…" else "Créer") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Annuler") }
