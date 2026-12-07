@@ -77,7 +77,7 @@ cd inspector && gradle :app:assembleDebug
   touch, échecs Binder) avec export de rapport ; `versionCode 4`.
 - APK v1.2.0 (debug, Android 8.0+, Shizuku ou Shevery requis) :
   [releases/VortexInspector-v1.2.0-debug.apk](releases/VortexInspector-v1.2.0-debug.apk)
-  SHA-256 : `6e33dc5a57b06a9d2f01af7e49aff6c2ccbaea6cb9e6552a55b46d27fcc747a2`.
+  SHA-256 : `dc07d1d456c750c443afe80e967116827c688ffa36e2bef1fc26d0b1df971a20`.
 
 ## Arborescence
 

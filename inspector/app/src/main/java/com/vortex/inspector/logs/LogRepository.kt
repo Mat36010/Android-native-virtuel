@@ -136,6 +136,17 @@ class LogRepository(
             )
             return
         }
+        val installed = shizuku.exec(
+            arrayOf("pm", "path", s.targetPackage),
+            PACKAGE_CHECK_TIMEOUT_MS
+        ).getOrNull().orEmpty().trim()
+        if (installed.isEmpty()) {
+            _state.value = s.copy(
+                statusMessage = "Package ${s.targetPackage} introuvable sur cet appareil — " +
+                    "vérifie le nom exact (Lister pour voir les apps tierces)."
+            )
+            return
+        }
         stopStreams()
         val fdResult = shizuku.stream(
             arrayOf("logcat", "-v", "threadtime", "-b", "main", "-b", "system", "-b", "crash")
@@ -175,7 +186,7 @@ class LogRepository(
         pidJob = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 refreshPids()
-                delay(PID_REFRESH_MS)
+                delay(if (_state.value.targetPids.isEmpty()) PID_REFRESH_FAST_MS else PID_REFRESH_MS)
             }
         }
         _state.value = _state.value.copy(
@@ -332,10 +343,12 @@ class LogRepository(
 
     private companion object {
         const val TAG = "LogRepository"
-        const val MAX_LINES = 5000
+        const val MAX_LINES = 20000
         const val PUBLISH_INTERVAL_MS = 120L
         const val PID_REFRESH_MS = 5000L
+        const val PID_REFRESH_FAST_MS = 1000L
         const val PID_EXEC_TIMEOUT_MS = 8000L
+        const val PACKAGE_CHECK_TIMEOUT_MS = 10000L
         const val PACKAGE_LIST_TIMEOUT_MS = 20000L
         val WHITESPACE = Regex("\\s+")
     }

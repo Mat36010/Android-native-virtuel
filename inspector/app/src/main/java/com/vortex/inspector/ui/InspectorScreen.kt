@@ -415,8 +415,12 @@ private fun CaptureCard(
                     fontFamily = FontFamily.Monospace
                 )
             }
-            val pidText = if (state.targetPids.isEmpty()) "PID : inconnu" else
-                "PID : " + state.targetPids.sorted().joinToString(", ")
+            val pidText = when {
+                state.targetPids.isNotEmpty() ->
+                    "PID : " + state.targetPids.sorted().joinToString(", ")
+                state.capturing -> "PID : détection..."
+                else -> "PID : inconnu"
+            }
             Box(
                 modifier = Modifier
                     .background(VortexColors.BgMain, RoundedCornerShape(10.dp))
