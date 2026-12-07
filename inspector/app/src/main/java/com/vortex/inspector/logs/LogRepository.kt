@@ -384,16 +384,12 @@ class LogRepository(
             if (publishedEpoch != filterEpoch) {
                 val all = synchronized(bufferLock) { buffer.toList() }
                 filteredBuffer.clear()
-                filteredBuffer.addAll(all.filter { entry ->
-                    LogParser.matchesFilters(entry, s.levels, s.keyword, pkg, s.targetPids)
-                })
+                filteredBuffer.addAll(filterEntries(all, s, pkg))
                 publishedSeq = bufferBase + buffer.size
                 publishedEpoch = filterEpoch
             } else if (newEntries.isNotEmpty()) {
-                for (entry in newEntries) {
-                    if (LogParser.matchesFilters(entry, s.levels, s.keyword, pkg, s.targetPids)) {
-                        filteredBuffer.addLast(entry)
-                    }
+                for (entry in filterEntries(newEntries, s, pkg)) {
+                    filteredBuffer.addLast(entry)
                 }
                 publishedSeq += newEntries.size
                 while (filteredBuffer.size > MAX_LINES) {
@@ -403,6 +399,26 @@ class LogRepository(
             filteredSnapshot = filteredBuffer.toList()
         }
         _state.value = s.copy(filtered = filteredSnapshot, lineCount = total)
+    }
+
+    private fun filterEntries(
+        entries: List<LogEntry>,
+        s: LogUiState,
+        pkg: String?
+    ): List<LogEntry> {
+        if (entries.size >= NATIVE_FILTER_THRESHOLD) {
+            val marks = NativeCore.filterBatch(entries, s.levels, s.keyword, pkg, s.targetPids)
+            if (marks != null) {
+                val result = ArrayList<LogEntry>(marks.size)
+                marks.forEachIndexed { index, keep ->
+                    if (keep) result.add(entries[index])
+                }
+                return result
+            }
+        }
+        return entries.filter { entry ->
+            LogParser.matchesFilters(entry, s.levels, s.keyword, pkg, s.targetPids)
+        }
     }
 
     private fun stopStreams() {
@@ -420,6 +436,7 @@ class LogRepository(
     private companion object {
         const val TAG = "LogRepository"
         const val MAX_LINES = 20000
+        const val NATIVE_FILTER_THRESHOLD = 16
         const val PUBLISH_INTERVAL_MS = 120L
         const val PID_REFRESH_MS = 5000L
         const val PID_REFRESH_FAST_MS = 1000L

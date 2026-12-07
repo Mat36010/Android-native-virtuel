@@ -61,11 +61,23 @@ toute autre app) via **Shizuku** :
   `DiagnosticAnalyzerTest`) et `ui/` (Compose), thème Material 3 sombre
   (`ui/theme/Theme.kt`, `VortexColors`). La maquette de référence de l'UI
   v1.2.0 est dans `inspector/design/maquette-v1.2.0.html`.
+- **Moteur Rust `inspector-core/` (opt-in)** : miroir Rust du parse/filtre
+  et du diagnostic (22 tests `cargo test`), compilé en
+  `libinspector_core.so` et branché via JNI (`logs/NativeCore.kt`) sur le
+  filtrage par lot (≥ 16 entrées) et l'analyse de diagnostic. Sans le `.so`,
+  l'application replie automatiquement sur l'implémentation Kotlin.
 
 Build :
 
 ```bash
 cd inspector && gradle :app:assembleDebug
+```
+
+Moteur natif Rust (optionnel, `libinspector_core.so` embarqué dans l'APK) :
+
+```bash
+scripts/build-inspector-core.sh              # arm64-v8a par défaut
+scripts/build-inspector-core.sh all          # les 3 ABI
 ```
 
 - APK v1.0.2 (debug, Android 8.0+, Shizuku ou Shevery requis) :
@@ -77,7 +89,7 @@ cd inspector && gradle :app:assembleDebug
   touch, échecs Binder) avec export de rapport ; `versionCode 4`.
 - APK v1.2.0 (debug, Android 8.0+, Shizuku ou Shevery requis) :
   [releases/VortexInspector-v1.2.0-debug.apk](releases/VortexInspector-v1.2.0-debug.apk)
-  SHA-256 : `dc07d1d456c750c443afe80e967116827c688ffa36e2bef1fc26d0b1df971a20`.
+  SHA-256 : `e86d259daec1ec28284f9e3581889dcfb4ae75f4b11b87f26953f8a8658c23c6`.
 
 ## Arborescence
 
@@ -101,6 +113,9 @@ vibe-container/
 │       ├── mount.rs                # Répertoires isolés, binds proot, script root (unshare -m)
 │       ├── runtime.rs              # RuntimeManager : start/stop, profils CPU/GPU, logs
 │       └── ffi.rs                  # Pont JNI -> com.vortex.droid.NativeBridge
+├── inspector-core/                 # Moteur Rust de l'Inspector (parse/filtre/diag + JNI)
+│   ├── Cargo.toml
+│   └── src/{lib,parser,filter,diag,ffi}.rs
 ├── app/                            # Interface Android (Kotlin + Compose)
 │   ├── build.gradle.kts            # Tâche cargo-ndk intégrée au build Gradle
 │   └── src/main/

@@ -56,12 +56,14 @@ class InspectorViewModel(application: Application) : AndroidViewModel(applicatio
         val snapshot = repository.state.value
         _diagnostic.value = DiagnosticUiState(scanning = true, progress = 0f)
         viewModelScope.launch(Dispatchers.Default) {
-            val report = com.vortex.inspector.diag.DiagnosticAnalyzer.analyze(
-                entries = repository.snapshotEntries(),
-                targetPackage = snapshot.targetPackage
-            ) { progress, step ->
-                _diagnostic.value = _diagnostic.value.copy(progress = progress, stepLabel = step)
-            }
+            val entries = repository.snapshotEntries()
+            val report = runNativeDiagnostic(entries, snapshot.targetPackage)
+                ?: com.vortex.inspector.diag.DiagnosticAnalyzer.analyze(
+                    entries = entries,
+                    targetPackage = snapshot.targetPackage
+                ) { progress, step ->
+                    _diagnostic.value = _diagnostic.value.copy(progress = progress, stepLabel = step)
+                }
             _diagnostic.value = DiagnosticUiState(
                 scanning = false,
                 progress = 1f,
@@ -69,6 +71,31 @@ class InspectorViewModel(application: Application) : AndroidViewModel(applicatio
                 report = report
             )
         }
+    }
+
+    private fun runNativeDiagnostic(
+        entries: List<com.vortex.inspector.logs.LogEntry>,
+        targetPackage: String
+    ): DiagnosticReport? {
+        val findings = com.vortex.inspector.logs.NativeCore.analyze(entries, targetPackage)
+            ?: return null
+        return DiagnosticReport(
+            targetPackage = targetPackage,
+            analyzedLines = entries.size,
+            generatedAt = System.currentTimeMillis(),
+            findings = findings.map { finding ->
+                com.vortex.inspector.diag.DiagnosticFinding(
+                    id = finding.id,
+                    severity = com.vortex.inspector.diag.Severity.values()[
+                        finding.severity.coerceIn(0, com.vortex.inspector.diag.Severity.values().size - 1)
+                    ],
+                    title = finding.title,
+                    description = finding.description,
+                    recommendation = finding.recommendation,
+                    evidence = finding.evidence
+                )
+            }
+        )
     }
 
     fun clearDiagnostic() {
