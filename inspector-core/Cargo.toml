@@ -1,0 +1,18 @@
+[package]
+name = "inspector_core"
+version = "1.2.0"
+edition = "2021"
+description = "Moteur d'analyse logcat de Vortex Inspector (parse threadtime, filtrage, diagnostic heuristique) avec pont JNI"
+
+[lib]
+name = "inspector_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"

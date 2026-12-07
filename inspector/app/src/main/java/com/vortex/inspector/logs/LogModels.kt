@@ -69,13 +69,14 @@ object LogParser {
         pids: Set<Int>
     ): Boolean {
         if (levels.isNotEmpty() && entry.level !in levels) return false
-        if (keyword.isNotBlank() &&
+        val keywordIsPid = keyword.isNotBlank() && entry.pid.toString() == keyword.trim()
+        if (keyword.isNotBlank() && !keywordIsPid &&
             !entry.message.contains(keyword, ignoreCase = true) &&
             !entry.tag.contains(keyword, ignoreCase = true)
         ) {
             return false
         }
-        if (!targetPackage.isNullOrBlank()) {
+        if (!targetPackage.isNullOrBlank() && !keywordIsPid) {
             val mentionsPackage = entry.message.contains(targetPackage) || entry.tag.contains(targetPackage)
             if (entry.pid !in pids && !mentionsPackage) return false
         }

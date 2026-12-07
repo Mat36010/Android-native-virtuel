@@ -6,3 +6,6 @@ app/src/main/jniLibs
 local.properties
 *.iml
 .idea
+
+# Crate Rust inspector-core (builds locaux)
+inspector-core/target/

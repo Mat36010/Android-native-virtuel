@@ -39,13 +39,33 @@ toute autre app) via **Shizuku** :
   5 s (`pidof`) + lignes mentionnant le package, filtres par niveau
   (V/D/I/W/E/F) et par mot-clé ; buffer mémoire de 5 000 lignes exposé via
   `StateFlow` (publication throttlée à 120 ms).
-- **Interface** : statut Shizuku + package cible (saisie ou sélecteur des
-  apps tierces), démarrage/arrêt de capture avec PID affichés, pause/reprise,
-  défilement automatique, sélection de lignes par tap, copie (sélection ou
-  tout le filtre), effacement du tampon, export `.log` horodaté via SAF.
+- **Interface v1.2.0 (Material You sombre)** : palette dédiée (`bgMain
+  #0F1115`, cartes `#181B20`, accents bleu `#8AB4F8` / violet `#C58AF9`),
+  en-tête avec pastille d'état Shevery/Shizuku pulsante (un tap = reconnecter
+  ou demander la permission), deux onglets **Inspecteur** et **Diagnostic** :
+  carte package cible (badge PID, compte de lignes en mémoire, pause / copie /
+  export `.log` / vidage, bouton « Capturer en direct » violet), barre de
+  recherche + auto-scroll + boutons de niveaux V/D/I/W/E/F colorés, flux
+  logcat sur fond `#090B0E` (tap sur une ligne = boîte de dialogue de détail
+  avec copie).
+- **Diagnostic intelligent** : analyse heuristique locale des logs capturés
+  (`diag/DiagnosticAnalyzer.kt`, sans serveur) qui détecte les kills process
+  `ActivityManager/lmkd` (adj), les crashs Java (`FATAL EXCEPTION`,
+  AndroidRuntime), les ANR, les crashs natifs (SIGSEGV/SIGABRT) et les
+  échecs de transactions Binder ; chaque anomalie est présentée en carte
+  (sévérité, description, preuves de logs, patch recommandé) avec barre de
+  progression par étapes pendant le scan et export du rapport `.txt` via SAF.
 - **Architecture** : couches séparées `shizuku/` (ShizukuManager + service
-  AIDL), `logs/` (LogParser/LogRepository, `StateFlow`) et `ui/`
-  (Compose), thème Material 3 suivant le système.
+  AIDL), `logs/` (LogParser/LogRepository, `StateFlow`), `diag/`
+  (DiagnosticAnalyzer + rapport, testé unitairement dans
+  `DiagnosticAnalyzerTest`) et `ui/` (Compose), thème Material 3 sombre
+  (`ui/theme/Theme.kt`, `VortexColors`). La maquette de référence de l'UI
+  v1.2.0 est dans `inspector/design/maquette-v1.2.0.html`.
+- **Moteur Rust `inspector-core/` (opt-in)** : miroir Rust du parse/filtre
+  et du diagnostic (22 tests `cargo test`), compilé en
+  `libinspector_core.so` et branché via JNI (`logs/NativeCore.kt`) sur le
+  filtrage par lot (≥ 16 entrées) et l'analyse de diagnostic. Sans le `.so`,
+  l'application replie automatiquement sur l'implémentation Kotlin.
 
 Build :
 
@@ -53,9 +73,23 @@ Build :
 cd inspector && gradle :app:assembleDebug
 ```
 
+Moteur natif Rust (optionnel, `libinspector_core.so` embarqué dans l'APK) :
+
+```bash
+scripts/build-inspector-core.sh              # arm64-v8a par défaut
+scripts/build-inspector-core.sh all          # les 3 ABI
+```
+
 - APK v1.0.2 (debug, Android 8.0+, Shizuku ou Shevery requis) :
   [releases/VortexInspector-v1.0.2-debug.apk](releases/VortexInspector-v1.0.2-debug.apk)
   SHA-256 : `39576269b25af7b726458b92e506384b19e87015dc02327ed2f2af9546909784`.
+- **v1.2.0 (code source)** : nouvelle UI Material You sombre (en-tête Shevery
+  pulsant, onglets Inspecteur / Diagnostic, flux logcat stylé) et diagnostic
+  intelligent heuristique (kills process, crashs Java/natif, ANR, untrusted
+  touch, échecs Binder) avec export de rapport ; `versionCode 4`.
+- APK v1.2.0 (debug, Android 8.0+, Shizuku ou Shevery requis) :
+  [releases/VortexInspector-v1.2.0-debug.apk](releases/VortexInspector-v1.2.0-debug.apk)
+  SHA-256 : `e86d259daec1ec28284f9e3581889dcfb4ae75f4b11b87f26953f8a8658c23c6`.
 
 ## Arborescence
 
@@ -79,6 +113,9 @@ vibe-container/
 │       ├── mount.rs                # Répertoires isolés, binds proot, script root (unshare -m)
 │       ├── runtime.rs              # RuntimeManager : start/stop, profils CPU/GPU, logs
 │       └── ffi.rs                  # Pont JNI -> com.vortex.droid.NativeBridge
+├── inspector-core/                 # Moteur Rust de l'Inspector (parse/filtre/diag + JNI)
+│   ├── Cargo.toml
+│   └── src/{lib,parser,filter,diag,ffi}.rs
 ├── app/                            # Interface Android (Kotlin + Compose)
 │   ├── build.gradle.kts            # Tâche cargo-ndk intégrée au build Gradle
 │   └── src/main/
@@ -298,12 +335,12 @@ L'interface applique la maquette « Les deux thèmes » :
 
 ## Nouveautés v1.2.3
 
-- **Changement d'identifiant d'application** : `com.vibe.container` →
+- **Changement d'identifiant d'application** : `com.vortex.droid` →
   **`com.vortex.droid`** (namespace Gradle, `applicationId`, arborescence
   `app/src/main/java/com/vortex/droid/` et symboles JNI renommés
   `Java_com_vortex_droid_NativeBridge_*`). L'APK s'installe comme une
   **nouvelle application** : les données d'une installation précédente
-  (`com.vibe.container`) ne sont pas migrées automatiquement.
+  (`com.vortex.droid`) ne sont pas migrées automatiquement.
 - Vortex Inspector : package cible d'exemple mis à jour (`com.vortex.droid`).
 
 ## Fonctionnement sur Pixel 7 (guide rapide)

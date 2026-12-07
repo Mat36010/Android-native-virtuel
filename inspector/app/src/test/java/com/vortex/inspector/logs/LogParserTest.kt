@@ -69,6 +69,15 @@ class LogParserTest {
     }
 
     @Test
+    fun keywordMatchesExactPid() {
+        val entry = LogEntry("12-06 09:41:00.123", 1234, 5678, LogLevel.WARN, "MyTag", "le disque est plein")
+        assertTrue(LogParser.matchesFilters(entry, emptySet(), "1234", "", emptySet()))
+        assertTrue(LogParser.matchesFilters(entry, emptySet(), " 1234 ", "com.example", emptySet()))
+        assertFalse(LogParser.matchesFilters(entry, emptySet(), "123", "", emptySet()))
+        assertFalse(LogParser.matchesFilters(entry, emptySet(), "9999", "com.example", emptySet()))
+    }
+
+    @Test
     fun keepsLinesMentioningPackageWhenPidUnknown() {
         val amLine = LogEntry(
             "12-06 09:41:00.123", 999, 999, LogLevel.INFO,
