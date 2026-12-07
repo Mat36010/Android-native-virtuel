@@ -57,7 +57,7 @@ class InspectorViewModel(application: Application) : AndroidViewModel(applicatio
         _diagnostic.value = DiagnosticUiState(scanning = true, progress = 0f)
         viewModelScope.launch(Dispatchers.Default) {
             val report = com.vortex.inspector.diag.DiagnosticAnalyzer.analyze(
-                entries = snapshot.entries,
+                entries = repository.snapshotEntries(),
                 targetPackage = snapshot.targetPackage
             ) { progress, step ->
                 _diagnostic.value = _diagnostic.value.copy(progress = progress, stepLabel = step)

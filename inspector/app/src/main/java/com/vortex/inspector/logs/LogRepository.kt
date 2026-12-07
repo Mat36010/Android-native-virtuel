@@ -30,7 +30,6 @@ data class LogUiState(
     val targetPids: Set<Int> = emptySet(),
     val capturing: Boolean = false,
     val paused: Boolean = false,
-    val entries: List<LogEntry> = emptyList(),
     val filtered: List<LogEntry> = emptyList(),
     val levels: Set<LogLevel> = emptySet(),
     val keyword: String = "",
@@ -62,6 +61,16 @@ class LogRepository(
     @Volatile
     private var wasCapturing = false
 
+    @Volatile
+    private var captureGeneration = 0
+
+    private var bufferBase = 0L
+    private var publishedSeq = 0L
+    private var filterEpoch = 0
+    private var publishedEpoch = -1
+    private val filteredBuffer = ArrayDeque<LogEntry>()
+    private val filteredLock = Any()
+
     init {
         publisherJob = scope.launch(Dispatchers.Default) {
             while (isActive) {
@@ -77,11 +86,13 @@ class LogRepository(
     fun setTarget(pkg: String) {
         val restarting = _state.value.capturing
         if (restarting) stopStreams()
+        filterEpoch++
         _state.value = _state.value.copy(targetPackage = pkg.trim(), targetPids = emptySet())
         if (restarting) startCapture()
     }
 
     fun setLevels(levels: Set<LogLevel>) {
+        filterEpoch++
         _state.value = _state.value.copy(levels = levels)
         dirty = true
     }
@@ -93,6 +104,7 @@ class LogRepository(
     }
 
     fun setKeyword(keyword: String) {
+        filterEpoch++
         _state.value = _state.value.copy(keyword = keyword)
         dirty = true
     }
@@ -104,6 +116,7 @@ class LogRepository(
     fun togglePause() {
         val s = _state.value
         if (s.paused) {
+            filterEpoch++
             _state.value = s.copy(paused = false)
             dirty = true
         } else {
@@ -115,9 +128,17 @@ class LogRepository(
         synchronized(bufferLock) {
             buffer.clear()
             lastEntry = null
+            bufferBase = 0L
+            publishedSeq = 0L
         }
-        _state.value = _state.value.copy(entries = emptyList(), filtered = emptyList(), lineCount = 0)
+        synchronized(filteredLock) {
+            filteredBuffer.clear()
+            publishedEpoch = -1
+        }
+        _state.value = _state.value.copy(filtered = emptyList(), lineCount = 0)
     }
+
+    fun snapshotEntries(): List<LogEntry> = synchronized(bufferLock) { buffer.toList() }
 
     fun startCapture() {
         val s = _state.value
@@ -136,67 +157,78 @@ class LogRepository(
             )
             return
         }
-        val installed = shizuku.exec(
-            arrayOf("pm", "path", s.targetPackage),
-            PACKAGE_CHECK_TIMEOUT_MS
-        ).getOrNull().orEmpty().trim()
-        if (installed.isEmpty()) {
-            _state.value = s.copy(
-                statusMessage = "Package ${s.targetPackage} introuvable sur cet appareil — " +
-                    "vérifie le nom exact (Lister pour voir les apps tierces)."
-            )
-            return
-        }
+        val generation = ++captureGeneration
         stopStreams()
-        val fdResult = shizuku.stream(
-            arrayOf("logcat", "-v", "threadtime", "-b", "main", "-b", "system", "-b", "crash")
-        )
-        val fd = fdResult.getOrNull()
-        if (fd == null) {
-            _state.value = s.copy(
-                statusMessage = "Echec du flux logcat : " +
-                    (fdResult.exceptionOrNull()?.message ?: "cause inconnue")
-            )
-            return
-        }
-        streamFd = fd
-        readerJob = scope.launch(Dispatchers.IO) {
-            try {
-                ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { reader ->
-                    var line = reader.readLine()
-                    while (line != null) {
-                        handleRawLine(line)
-                        line = reader.readLine()
-                    }
-                }
-                if (currentCoroutineContext().isActive) {
-                    _state.value = _state.value.copy(
-                        statusMessage = "Flux logcat termine (le service ${_state.value.provider} s'est arrete ?). Relance la capture."
-                    )
-                }
-            } catch (t: CancellationException) {
-                throw t
-            } catch (t: Throwable) {
-                Log.w(TAG, "lecture interrompue", t)
-                _state.value = _state.value.copy(
-                    statusMessage = "Lecture interrompue : ${t.message ?: t.javaClass.simpleName}"
-                )
-            }
-        }
-        pidJob = scope.launch(Dispatchers.IO) {
-            while (isActive) {
-                refreshPids()
-                delay(if (_state.value.targetPids.isEmpty()) PID_REFRESH_FAST_MS else PID_REFRESH_MS)
-            }
-        }
         _state.value = _state.value.copy(
             capturing = true,
             paused = false,
             statusMessage = ""
         )
+        scope.launch(Dispatchers.IO) {
+            val installed = shizuku.exec(
+                arrayOf("pm", "path", s.targetPackage),
+                PACKAGE_CHECK_TIMEOUT_MS
+            ).getOrNull().orEmpty().trim()
+            if (generation != captureGeneration) return@launch
+            if (installed.isEmpty()) {
+                _state.value = _state.value.copy(
+                    capturing = false,
+                    statusMessage = "Package ${s.targetPackage} introuvable sur cet appareil — " +
+                        "vérifie le nom exact (Lister pour voir les apps tierces)."
+                )
+                return@launch
+            }
+            val fdResult = shizuku.stream(
+                arrayOf("logcat", "-v", "threadtime", "-b", "main", "-b", "system", "-b", "crash")
+            )
+            if (generation != captureGeneration) {
+                runCatching { fdResult.getOrNull()?.close() }
+                return@launch
+            }
+            val fd = fdResult.getOrNull()
+            if (fd == null) {
+                _state.value = _state.value.copy(
+                    capturing = false,
+                    statusMessage = "Echec du flux logcat : " +
+                        (fdResult.exceptionOrNull()?.message ?: "cause inconnue")
+                )
+                return@launch
+            }
+            streamFd = fd
+            readerJob = scope.launch(Dispatchers.IO) {
+                try {
+                    ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { reader ->
+                        var line = reader.readLine()
+                        while (line != null) {
+                            handleRawLine(line)
+                            line = reader.readLine()
+                        }
+                    }
+                    if (currentCoroutineContext().isActive) {
+                        _state.value = _state.value.copy(
+                            statusMessage = "Flux logcat termine (le service ${_state.value.provider} s'est arrete ?). Relance la capture."
+                        )
+                    }
+                } catch (t: CancellationException) {
+                    throw t
+                } catch (t: Throwable) {
+                    Log.w(TAG, "lecture interrompue", t)
+                    _state.value = _state.value.copy(
+                        statusMessage = "Lecture interrompue : ${t.message ?: t.javaClass.simpleName}"
+                    )
+                }
+            }
+            pidJob = scope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    refreshPids()
+                    delay(if (_state.value.targetPids.isEmpty()) PID_REFRESH_FAST_MS else PID_REFRESH_MS)
+                }
+            }
+        }
     }
 
     fun stopCapture() {
+        captureGeneration++
         wasCapturing = false
         stopStreams()
         _state.value = _state.value.copy(
@@ -213,6 +245,7 @@ class LogRepository(
             ShizukuState.DEAD -> {
                 if (_state.value.capturing) {
                     wasCapturing = true
+                    captureGeneration++
                     stopStreams()
                 }
                 _state.value = _state.value.copy(
@@ -291,10 +324,12 @@ class LogRepository(
         synchronized(bufferLock) {
             if (parsed.continuation && buffer.isNotEmpty()) {
                 buffer.removeLast()
+                filterEpoch++
             }
             buffer.addLast(parsed)
             while (buffer.size > MAX_LINES) {
                 buffer.pollFirst()
+                bufferBase++
             }
             lastEntry = parsed
         }
@@ -316,17 +351,58 @@ class LogRepository(
     }
 
     private fun publish() {
-        val snapshot = synchronized(bufferLock) { buffer.toList() }
+        val total: Int
+        val newEntries: List<LogEntry>
+        synchronized(bufferLock) {
+            total = buffer.size
+            val from = (publishedSeq - bufferBase).toInt().coerceIn(0, buffer.size)
+            newEntries = if (from >= buffer.size) {
+                emptyList()
+            } else {
+                val result = ArrayList<LogEntry>(buffer.size - from)
+                val iterator = buffer.iterator()
+                var skipped = 0
+                while (iterator.hasNext()) {
+                    val entry = iterator.next()
+                    if (skipped < from) {
+                        skipped++
+                    } else {
+                        result.add(entry)
+                    }
+                }
+                result
+            }
+        }
         val s = _state.value
         if (s.paused) {
-            _state.value = s.copy(lineCount = snapshot.size)
+            _state.value = s.copy(lineCount = total)
             return
         }
         val pkg = s.targetPackage.takeIf { it.isNotBlank() }
-        val filtered = snapshot.filter { entry ->
-            LogParser.matchesFilters(entry, s.levels, s.keyword, pkg, s.targetPids)
+        val filteredSnapshot: List<LogEntry>
+        synchronized(filteredLock) {
+            if (publishedEpoch != filterEpoch) {
+                val all = synchronized(bufferLock) { buffer.toList() }
+                filteredBuffer.clear()
+                filteredBuffer.addAll(all.filter { entry ->
+                    LogParser.matchesFilters(entry, s.levels, s.keyword, pkg, s.targetPids)
+                })
+                publishedSeq = bufferBase + buffer.size
+                publishedEpoch = filterEpoch
+            } else if (newEntries.isNotEmpty()) {
+                for (entry in newEntries) {
+                    if (LogParser.matchesFilters(entry, s.levels, s.keyword, pkg, s.targetPids)) {
+                        filteredBuffer.addLast(entry)
+                    }
+                }
+                publishedSeq += newEntries.size
+                while (filteredBuffer.size > MAX_LINES) {
+                    filteredBuffer.pollFirst()
+                }
+            }
+            filteredSnapshot = filteredBuffer.toList()
         }
-        _state.value = s.copy(entries = snapshot, filtered = filtered, lineCount = snapshot.size)
+        _state.value = s.copy(filtered = filteredSnapshot, lineCount = total)
     }
 
     private fun stopStreams() {

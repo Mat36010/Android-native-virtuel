@@ -919,7 +919,7 @@ private fun DiagnosticTab(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { viewModel.runDiagnostic() },
-                    enabled = !diagnostic.scanning && state.entries.isNotEmpty(),
+                    enabled = !diagnostic.scanning && state.lineCount > 0,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = VortexColors.AccentBlue,
